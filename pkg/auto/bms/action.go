@@ -132,13 +132,19 @@ func (a cacheWriteActions) UpdateModeValues(ctx context.Context, req *modepb.Upd
 }
 
 func cacheValid[T any](oldWrite Value[T], now time.Time, cacheExpiry time.Duration, f func(v T) bool) bool {
+	// A failed write is never a cache hit, so it is retried. WriteState.CopyFromReadState copies values read from the
+	// device over the cached write but leaves its Err, so without this a write that failed (for example while the
+	// device was still being set up at start-up) went on returning the old error, without writing, for as long as
+	// the device kept reporting the value we wanted.
+	if oldWrite.Err != nil {
+		return false
+	}
 	if !f(oldWrite.V) {
 		return false
 	}
 	if cacheExpiry > 0 && now.Sub(oldWrite.At) > cacheExpiry {
 		return false
 	}
-	// here is where logic that has different cache expiry for error writes
 	return true
 }
 
