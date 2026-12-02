@@ -105,7 +105,9 @@ const setPoint = computed({
           }
         };
       }
-      autoMode(false);
+      // The set point write waits for this, so the zone's automation can't put the set point back while it's still
+      // in auto.
+      pendingManual = switchToManual();
       changeSetPointDebounced(value);
     }
   }
@@ -113,10 +115,17 @@ const setPoint = computed({
 
 const updateValue = reactive(newResourceValue());
 
+// The switch to manual that the next set point write must wait for. Resolves to false if the switch failed.
+let pendingManual = Promise.resolve(true);
+
 /**
+ * Writes the set point, once the switch to manual it depends on has been written.
+ * If that switch failed, the set point isn't sent.
+ *
  * @param {number} value
  */
-function changeSetPoint(value) {
+async function changeSetPoint(value) {
+  if (!await pendingManual) return;
   /* @type {UpdateAirTemperatureRequest.AsObject} */
   const req = {
     name: props.name,
@@ -128,7 +137,11 @@ function changeSetPoint(value) {
     updateMask: {pathsList: ['temperature_set_point']}
   };
 
-  updateAirTemperature(req, updateValue);
+  try {
+    await updateAirTemperature(req, updateValue);
+  } catch (err) {
+    console.warn('[AirTemperatureCard] set point update failed', err);
+  }
 }
 
 const changeSetPointDebounced = debounce((val) => changeSetPoint(val));
@@ -173,21 +186,41 @@ const hasHvacAutoSwitch = computed(() => {
 
 /**
  * @param {boolean} value
+ * @return {Promise<void>} resolves once the mode is written, or straight away if there was nothing to write
  */
-function autoMode(value) {
+async function autoMode(value) {
   if (!modeValuesResource.value) return; // can't update without all the data
   if (hvacIsAuto.value === value) return; // already in the desired state
-  const req = {
+  // Copy the values rather than changing the streamed ones, so hvacIsAuto only changes once the zone reports it.
+  const valuesMap = modeValuesResource.value.valuesMap
+      .map(([k, v]) => [k, k === 'hvac.mode' ? (value ? 'auto' : 'manual') : v]);
+  await updateModeValues({
     name: props.name,
-    modeValues: modeValuesResource.value
-  };
-  req.modeValues.valuesMap = req.modeValues.valuesMap.map(kv => {
-    if (kv[0] === 'hvac.mode') {
-      kv[1] = value ? 'auto' : 'manual';
-    }
-    return kv;
-  });
-  updateModeValues(req, updateModeValuesTracker);
+    modeValues: {...modeValuesResource.value, valuesMap}
+  }, updateModeValuesTracker);
+}
+
+// The switch to manual sent for the set point change in progress. Kept until the zone reports a new hvac.mode, so
+// dragging the slider sends one switch rather than one per step.
+let manualSwitch = null;
+watch(hvacIsAuto, () => {
+  manualSwitch = null;
+});
+
+/**
+ * Switches the zone to manual, unless a switch is already on its way.
+ *
+ * @return {Promise<boolean>} resolves once the switch is written (true) or has failed (false)
+ */
+function switchToManual() {
+  if (!manualSwitch) {
+    manualSwitch = autoMode(false).then(() => true, err => {
+      manualSwitch = null;
+      console.warn('[AirTemperatureCard] switching to manual failed, so the set point was not sent', err);
+      return false;
+    });
+  }
+  return manualSwitch;
 }
 </script>
 

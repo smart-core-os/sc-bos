@@ -28,7 +28,9 @@ export const useUiConfigStore = defineStore('uiConfig', () => {
     }
     const url = configUrl.value;
     try {
-      const res = await fetch(url);
+      // The gateways send no Cache-Control, so without this a browser may reuse a cached config after a deploy, even
+      // across a reboot. no-cache still uses the cached copy, but only once the server says it hasn't changed.
+      const res = await fetch(url, {cache: 'no-cache'});
       const json = await res.json();
       migrateConfig(json.config);
       _config.value = json;
