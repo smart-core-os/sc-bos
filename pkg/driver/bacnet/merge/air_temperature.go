@@ -124,7 +124,12 @@ func (t *airTemperature) AnnounceSelf(a node.Announcer) node.Undo {
 }
 
 func (t *airTemperature) GetAirTemperature(ctx context.Context, request *airtemperaturepb.GetAirTemperatureRequest) (*airtemperaturepb.AirTemperature, error) {
-	_, err := t.pollPeer(ctx)
+	// Limit the live read as the background poll is limited. A device that is known but doesn't answer would
+	// otherwise hold the call until the caller's deadline, and a zone that averages several devices waits for its
+	// slowest member, so one silent device would block the whole zone's read.
+	pollCtx, cancel := context.WithTimeout(ctx, t.config.PollTimeoutDuration())
+	defer cancel()
+	_, err := t.pollPeer(pollCtx)
 	if err != nil {
 		return nil, err
 	}
