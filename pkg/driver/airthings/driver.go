@@ -59,15 +59,20 @@ type Driver struct {
 	cfg    config.Root
 	client *http.Client
 
-	listLocationsOnce sync.Once
-	locationsErr      error
-	locations         api.GetLocationsResponse
-	logger            *zap.Logger
+	locationsMu     sync.Mutex
+	locationsLoaded bool
+	locations       api.GetLocationsResponse
+	// deviceChecks are the devices' setup health checks by device name. They outlive a config change, so they're
+	// created once.
+	deviceChecks map[string]*healthpb.FaultCheck
+	logger       *zap.Logger
 }
 
 func (d *Driver) applyConfig(ctx context.Context, cfg config.Root) error {
 	announcer := d.announcer.Replace(ctx)
-	d.listLocationsOnce = sync.Once{}
+	d.locationsMu.Lock()
+	d.locationsLoaded, d.locations = false, api.GetLocationsResponse{}
+	d.locationsMu.Unlock()
 	d.cfg = cfg
 
 	ccConfig, err := d.cfg.Auth.ClientCredentialsConfig()
@@ -79,26 +84,21 @@ func (d *Driver) applyConfig(ctx context.Context, cfg config.Root) error {
 	grp, ctx := errgroup.WithContext(ctx)
 	for _, location := range cfg.Locations {
 		ll := local.NewLocation()
-		grp.Go(func() error {
-			return d.pollLocationLatestSamples(ctx, location, ll)
-		})
-
+		var checks []*healthpb.FaultCheck
 		for _, device := range location.Devices {
 			n := device.Name
 			announcer.Announce(n, node.HasMetadata(device.Metadata), node.HasDeviceType(metadatapb.Metadata_DEVICE))
-			_, hErr := d.Health.NewFaultCheck(n, &healthpb.HealthCheck{
-				Id:          "setup",
-				DisplayName: "Device Setup",
-				Description: "Device configured successfully",
-			})
-			if hErr != nil && !errors.Is(hErr, healthpb.ErrAlreadyExists) {
-				d.logger.Error("failed to create health check", zap.String("device", n), zap.Error(hErr))
+			if fc := d.deviceCheck(n); fc != nil {
+				checks = append(checks, fc)
 			}
 			err = d.announceDevice(ctx, announcer, device, ll)
 			if err != nil {
 				return err // failure of configuration, not runtime
 			}
 		}
+		grp.Go(func() error {
+			return d.pollLocationLatestSamples(ctx, location, ll, checks)
+		})
 	}
 	go func() {
 		err := grp.Wait()
@@ -107,4 +107,28 @@ func (d *Driver) applyConfig(ctx context.Context, cfg config.Root) error {
 		}
 	}()
 	return nil
+}
+
+// deviceCheck returns the setup health check of the named device, creating it the first time.
+// It returns nil if the check can't be created.
+func (d *Driver) deviceCheck(name string) *healthpb.FaultCheck {
+	if fc, ok := d.deviceChecks[name]; ok {
+		return fc
+	}
+	fc, err := d.Health.NewFaultCheck(name, &healthpb.HealthCheck{
+		Id:          "setup",
+		DisplayName: "Device Setup",
+		Description: "Device configured successfully",
+	})
+	if err != nil {
+		if !errors.Is(err, healthpb.ErrAlreadyExists) {
+			d.logger.Error("failed to create health check", zap.String("device", name), zap.Error(err))
+		}
+		return nil
+	}
+	if d.deviceChecks == nil {
+		d.deviceChecks = make(map[string]*healthpb.FaultCheck)
+	}
+	d.deviceChecks[name] = fc
+	return fc
 }
