@@ -52,6 +52,19 @@ type ElectricDemand struct {
 	// The reactive power of the device.
 	// In volt-amps reactive.
 	ReactivePower *float32 `protobuf:"fixed32,7,opt,name=reactive_power,json=reactivePower,proto3,oneof" json:"reactive_power,omitempty"`
+	// Values for each phase of the supply, in phase order: phases[0] is L1, phases[1] is L2 and phases[2] is L3.
+	// Empty when the device doesn't report per-phase values.
+	// A single-phase device has at most one entry.
+	// A phase the device doesn't report is present but has no fields set, if a later phase is reported.
+	Phases []*ElectricPhase `protobuf:"bytes,8,rep,name=phases,proto3" json:"phases,omitempty"`
+	// The current in the neutral conductor.
+	// In amps.
+	// Unset if the device doesn't measure it.
+	NeutralCurrent *float32 `protobuf:"fixed32,9,opt,name=neutral_current,json=neutralCurrent,proto3,oneof" json:"neutral_current,omitempty"`
+	// The frequency of the supply.
+	// In hertz.
+	// Unset if the device doesn't measure it.
+	Frequency     *float32 `protobuf:"fixed32,10,opt,name=frequency,proto3,oneof" json:"frequency,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -135,6 +148,135 @@ func (x *ElectricDemand) GetReactivePower() float32 {
 	return 0
 }
 
+func (x *ElectricDemand) GetPhases() []*ElectricPhase {
+	if x != nil {
+		return x.Phases
+	}
+	return nil
+}
+
+func (x *ElectricDemand) GetNeutralCurrent() float32 {
+	if x != nil && x.NeutralCurrent != nil {
+		return *x.NeutralCurrent
+	}
+	return 0
+}
+
+func (x *ElectricDemand) GetFrequency() float32 {
+	if x != nil && x.Frequency != nil {
+		return *x.Frequency
+	}
+	return 0
+}
+
+// ElectricPhase describes the demand on one phase of a supply.
+// Every field is unset if the device doesn't measure it for this phase.
+type ElectricPhase struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The current in this phase.
+	// In amps.
+	Current *float32 `protobuf:"fixed32,1,opt,name=current,proto3,oneof" json:"current,omitempty"`
+	// The line-to-neutral voltage of this phase.
+	// In volts.
+	Voltage *float32 `protobuf:"fixed32,2,opt,name=voltage,proto3,oneof" json:"voltage,omitempty"`
+	// The line-to-line voltage between this phase and the next one in phase order, wrapping round to the first:
+	// on a three-phase supply phases[0] holds L1-L2, phases[1] holds L2-L3 and phases[2] holds L3-L1.
+	// In volts.
+	LineVoltage *float32 `protobuf:"fixed32,3,opt,name=line_voltage,json=lineVoltage,proto3,oneof" json:"line_voltage,omitempty"`
+	// The real power of this phase.
+	// In watts.
+	RealPower *float32 `protobuf:"fixed32,4,opt,name=real_power,json=realPower,proto3,oneof" json:"real_power,omitempty"`
+	// The apparent power of this phase.
+	// In volt-amps.
+	ApparentPower *float32 `protobuf:"fixed32,5,opt,name=apparent_power,json=apparentPower,proto3,oneof" json:"apparent_power,omitempty"`
+	// The reactive power of this phase.
+	// In volt-amps reactive.
+	ReactivePower *float32 `protobuf:"fixed32,6,opt,name=reactive_power,json=reactivePower,proto3,oneof" json:"reactive_power,omitempty"`
+	// The power factor of this phase.
+	PowerFactor   *float32 `protobuf:"fixed32,7,opt,name=power_factor,json=powerFactor,proto3,oneof" json:"power_factor,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ElectricPhase) Reset() {
+	*x = ElectricPhase{}
+	mi := &file_smartcore_bos_electric_v1_electric_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ElectricPhase) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ElectricPhase) ProtoMessage() {}
+
+func (x *ElectricPhase) ProtoReflect() protoreflect.Message {
+	mi := &file_smartcore_bos_electric_v1_electric_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ElectricPhase.ProtoReflect.Descriptor instead.
+func (*ElectricPhase) Descriptor() ([]byte, []int) {
+	return file_smartcore_bos_electric_v1_electric_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *ElectricPhase) GetCurrent() float32 {
+	if x != nil && x.Current != nil {
+		return *x.Current
+	}
+	return 0
+}
+
+func (x *ElectricPhase) GetVoltage() float32 {
+	if x != nil && x.Voltage != nil {
+		return *x.Voltage
+	}
+	return 0
+}
+
+func (x *ElectricPhase) GetLineVoltage() float32 {
+	if x != nil && x.LineVoltage != nil {
+		return *x.LineVoltage
+	}
+	return 0
+}
+
+func (x *ElectricPhase) GetRealPower() float32 {
+	if x != nil && x.RealPower != nil {
+		return *x.RealPower
+	}
+	return 0
+}
+
+func (x *ElectricPhase) GetApparentPower() float32 {
+	if x != nil && x.ApparentPower != nil {
+		return *x.ApparentPower
+	}
+	return 0
+}
+
+func (x *ElectricPhase) GetReactivePower() float32 {
+	if x != nil && x.ReactivePower != nil {
+		return *x.ReactivePower
+	}
+	return 0
+}
+
+func (x *ElectricPhase) GetPowerFactor() float32 {
+	if x != nil && x.PowerFactor != nil {
+		return *x.PowerFactor
+	}
+	return 0
+}
+
 // An ElectricMode represents one possible electrical mode of operation for the device.
 // A device can potentially have multiple electrical modes, for example a TV might have Normal and Eco modes.
 // The electric mode of the device gives details on how the device expects its electricity usage to be affected when
@@ -169,7 +311,7 @@ type ElectricMode struct {
 
 func (x *ElectricMode) Reset() {
 	*x = ElectricMode{}
-	mi := &file_smartcore_bos_electric_v1_electric_proto_msgTypes[1]
+	mi := &file_smartcore_bos_electric_v1_electric_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -181,7 +323,7 @@ func (x *ElectricMode) String() string {
 func (*ElectricMode) ProtoMessage() {}
 
 func (x *ElectricMode) ProtoReflect() protoreflect.Message {
-	mi := &file_smartcore_bos_electric_v1_electric_proto_msgTypes[1]
+	mi := &file_smartcore_bos_electric_v1_electric_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -194,7 +336,7 @@ func (x *ElectricMode) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ElectricMode.ProtoReflect.Descriptor instead.
 func (*ElectricMode) Descriptor() ([]byte, []int) {
-	return file_smartcore_bos_electric_v1_electric_proto_rawDescGZIP(), []int{1}
+	return file_smartcore_bos_electric_v1_electric_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *ElectricMode) GetId() string {
@@ -258,7 +400,7 @@ type GetDemandRequest struct {
 
 func (x *GetDemandRequest) Reset() {
 	*x = GetDemandRequest{}
-	mi := &file_smartcore_bos_electric_v1_electric_proto_msgTypes[2]
+	mi := &file_smartcore_bos_electric_v1_electric_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -270,7 +412,7 @@ func (x *GetDemandRequest) String() string {
 func (*GetDemandRequest) ProtoMessage() {}
 
 func (x *GetDemandRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_smartcore_bos_electric_v1_electric_proto_msgTypes[2]
+	mi := &file_smartcore_bos_electric_v1_electric_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -283,7 +425,7 @@ func (x *GetDemandRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetDemandRequest.ProtoReflect.Descriptor instead.
 func (*GetDemandRequest) Descriptor() ([]byte, []int) {
-	return file_smartcore_bos_electric_v1_electric_proto_rawDescGZIP(), []int{2}
+	return file_smartcore_bos_electric_v1_electric_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *GetDemandRequest) GetName() string {
@@ -315,7 +457,7 @@ type PullDemandRequest struct {
 
 func (x *PullDemandRequest) Reset() {
 	*x = PullDemandRequest{}
-	mi := &file_smartcore_bos_electric_v1_electric_proto_msgTypes[3]
+	mi := &file_smartcore_bos_electric_v1_electric_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -327,7 +469,7 @@ func (x *PullDemandRequest) String() string {
 func (*PullDemandRequest) ProtoMessage() {}
 
 func (x *PullDemandRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_smartcore_bos_electric_v1_electric_proto_msgTypes[3]
+	mi := &file_smartcore_bos_electric_v1_electric_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -340,7 +482,7 @@ func (x *PullDemandRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PullDemandRequest.ProtoReflect.Descriptor instead.
 func (*PullDemandRequest) Descriptor() ([]byte, []int) {
-	return file_smartcore_bos_electric_v1_electric_proto_rawDescGZIP(), []int{3}
+	return file_smartcore_bos_electric_v1_electric_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *PullDemandRequest) GetName() string {
@@ -374,7 +516,7 @@ type PullDemandResponse struct {
 
 func (x *PullDemandResponse) Reset() {
 	*x = PullDemandResponse{}
-	mi := &file_smartcore_bos_electric_v1_electric_proto_msgTypes[4]
+	mi := &file_smartcore_bos_electric_v1_electric_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -386,7 +528,7 @@ func (x *PullDemandResponse) String() string {
 func (*PullDemandResponse) ProtoMessage() {}
 
 func (x *PullDemandResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_smartcore_bos_electric_v1_electric_proto_msgTypes[4]
+	mi := &file_smartcore_bos_electric_v1_electric_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -399,7 +541,7 @@ func (x *PullDemandResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PullDemandResponse.ProtoReflect.Descriptor instead.
 func (*PullDemandResponse) Descriptor() ([]byte, []int) {
-	return file_smartcore_bos_electric_v1_electric_proto_rawDescGZIP(), []int{4}
+	return file_smartcore_bos_electric_v1_electric_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *PullDemandResponse) GetChanges() []*PullDemandResponse_Change {
@@ -421,7 +563,7 @@ type GetActiveModeRequest struct {
 
 func (x *GetActiveModeRequest) Reset() {
 	*x = GetActiveModeRequest{}
-	mi := &file_smartcore_bos_electric_v1_electric_proto_msgTypes[5]
+	mi := &file_smartcore_bos_electric_v1_electric_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -433,7 +575,7 @@ func (x *GetActiveModeRequest) String() string {
 func (*GetActiveModeRequest) ProtoMessage() {}
 
 func (x *GetActiveModeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_smartcore_bos_electric_v1_electric_proto_msgTypes[5]
+	mi := &file_smartcore_bos_electric_v1_electric_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -446,7 +588,7 @@ func (x *GetActiveModeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetActiveModeRequest.ProtoReflect.Descriptor instead.
 func (*GetActiveModeRequest) Descriptor() ([]byte, []int) {
-	return file_smartcore_bos_electric_v1_electric_proto_rawDescGZIP(), []int{5}
+	return file_smartcore_bos_electric_v1_electric_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *GetActiveModeRequest) GetName() string {
@@ -478,7 +620,7 @@ type UpdateActiveModeRequest struct {
 
 func (x *UpdateActiveModeRequest) Reset() {
 	*x = UpdateActiveModeRequest{}
-	mi := &file_smartcore_bos_electric_v1_electric_proto_msgTypes[6]
+	mi := &file_smartcore_bos_electric_v1_electric_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -490,7 +632,7 @@ func (x *UpdateActiveModeRequest) String() string {
 func (*UpdateActiveModeRequest) ProtoMessage() {}
 
 func (x *UpdateActiveModeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_smartcore_bos_electric_v1_electric_proto_msgTypes[6]
+	mi := &file_smartcore_bos_electric_v1_electric_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -503,7 +645,7 @@ func (x *UpdateActiveModeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateActiveModeRequest.ProtoReflect.Descriptor instead.
 func (*UpdateActiveModeRequest) Descriptor() ([]byte, []int) {
-	return file_smartcore_bos_electric_v1_electric_proto_rawDescGZIP(), []int{6}
+	return file_smartcore_bos_electric_v1_electric_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *UpdateActiveModeRequest) GetName() string {
@@ -537,7 +679,7 @@ type ClearActiveModeRequest struct {
 
 func (x *ClearActiveModeRequest) Reset() {
 	*x = ClearActiveModeRequest{}
-	mi := &file_smartcore_bos_electric_v1_electric_proto_msgTypes[7]
+	mi := &file_smartcore_bos_electric_v1_electric_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -549,7 +691,7 @@ func (x *ClearActiveModeRequest) String() string {
 func (*ClearActiveModeRequest) ProtoMessage() {}
 
 func (x *ClearActiveModeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_smartcore_bos_electric_v1_electric_proto_msgTypes[7]
+	mi := &file_smartcore_bos_electric_v1_electric_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -562,7 +704,7 @@ func (x *ClearActiveModeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClearActiveModeRequest.ProtoReflect.Descriptor instead.
 func (*ClearActiveModeRequest) Descriptor() ([]byte, []int) {
-	return file_smartcore_bos_electric_v1_electric_proto_rawDescGZIP(), []int{7}
+	return file_smartcore_bos_electric_v1_electric_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *ClearActiveModeRequest) GetName() string {
@@ -587,7 +729,7 @@ type PullActiveModeRequest struct {
 
 func (x *PullActiveModeRequest) Reset() {
 	*x = PullActiveModeRequest{}
-	mi := &file_smartcore_bos_electric_v1_electric_proto_msgTypes[8]
+	mi := &file_smartcore_bos_electric_v1_electric_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -599,7 +741,7 @@ func (x *PullActiveModeRequest) String() string {
 func (*PullActiveModeRequest) ProtoMessage() {}
 
 func (x *PullActiveModeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_smartcore_bos_electric_v1_electric_proto_msgTypes[8]
+	mi := &file_smartcore_bos_electric_v1_electric_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -612,7 +754,7 @@ func (x *PullActiveModeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PullActiveModeRequest.ProtoReflect.Descriptor instead.
 func (*PullActiveModeRequest) Descriptor() ([]byte, []int) {
-	return file_smartcore_bos_electric_v1_electric_proto_rawDescGZIP(), []int{8}
+	return file_smartcore_bos_electric_v1_electric_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *PullActiveModeRequest) GetName() string {
@@ -646,7 +788,7 @@ type PullActiveModeResponse struct {
 
 func (x *PullActiveModeResponse) Reset() {
 	*x = PullActiveModeResponse{}
-	mi := &file_smartcore_bos_electric_v1_electric_proto_msgTypes[9]
+	mi := &file_smartcore_bos_electric_v1_electric_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -658,7 +800,7 @@ func (x *PullActiveModeResponse) String() string {
 func (*PullActiveModeResponse) ProtoMessage() {}
 
 func (x *PullActiveModeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_smartcore_bos_electric_v1_electric_proto_msgTypes[9]
+	mi := &file_smartcore_bos_electric_v1_electric_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -671,7 +813,7 @@ func (x *PullActiveModeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PullActiveModeResponse.ProtoReflect.Descriptor instead.
 func (*PullActiveModeResponse) Descriptor() ([]byte, []int) {
-	return file_smartcore_bos_electric_v1_electric_proto_rawDescGZIP(), []int{9}
+	return file_smartcore_bos_electric_v1_electric_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *PullActiveModeResponse) GetChanges() []*PullActiveModeResponse_Change {
@@ -701,7 +843,7 @@ type ListModesRequest struct {
 
 func (x *ListModesRequest) Reset() {
 	*x = ListModesRequest{}
-	mi := &file_smartcore_bos_electric_v1_electric_proto_msgTypes[10]
+	mi := &file_smartcore_bos_electric_v1_electric_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -713,7 +855,7 @@ func (x *ListModesRequest) String() string {
 func (*ListModesRequest) ProtoMessage() {}
 
 func (x *ListModesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_smartcore_bos_electric_v1_electric_proto_msgTypes[10]
+	mi := &file_smartcore_bos_electric_v1_electric_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -726,7 +868,7 @@ func (x *ListModesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListModesRequest.ProtoReflect.Descriptor instead.
 func (*ListModesRequest) Descriptor() ([]byte, []int) {
-	return file_smartcore_bos_electric_v1_electric_proto_rawDescGZIP(), []int{10}
+	return file_smartcore_bos_electric_v1_electric_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *ListModesRequest) GetName() string {
@@ -772,7 +914,7 @@ type ListModesResponse struct {
 
 func (x *ListModesResponse) Reset() {
 	*x = ListModesResponse{}
-	mi := &file_smartcore_bos_electric_v1_electric_proto_msgTypes[11]
+	mi := &file_smartcore_bos_electric_v1_electric_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -784,7 +926,7 @@ func (x *ListModesResponse) String() string {
 func (*ListModesResponse) ProtoMessage() {}
 
 func (x *ListModesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_smartcore_bos_electric_v1_electric_proto_msgTypes[11]
+	mi := &file_smartcore_bos_electric_v1_electric_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -797,7 +939,7 @@ func (x *ListModesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListModesResponse.ProtoReflect.Descriptor instead.
 func (*ListModesResponse) Descriptor() ([]byte, []int) {
-	return file_smartcore_bos_electric_v1_electric_proto_rawDescGZIP(), []int{11}
+	return file_smartcore_bos_electric_v1_electric_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *ListModesResponse) GetModes() []*ElectricMode {
@@ -836,7 +978,7 @@ type PullModesRequest struct {
 
 func (x *PullModesRequest) Reset() {
 	*x = PullModesRequest{}
-	mi := &file_smartcore_bos_electric_v1_electric_proto_msgTypes[12]
+	mi := &file_smartcore_bos_electric_v1_electric_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -848,7 +990,7 @@ func (x *PullModesRequest) String() string {
 func (*PullModesRequest) ProtoMessage() {}
 
 func (x *PullModesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_smartcore_bos_electric_v1_electric_proto_msgTypes[12]
+	mi := &file_smartcore_bos_electric_v1_electric_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -861,7 +1003,7 @@ func (x *PullModesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PullModesRequest.ProtoReflect.Descriptor instead.
 func (*PullModesRequest) Descriptor() ([]byte, []int) {
-	return file_smartcore_bos_electric_v1_electric_proto_rawDescGZIP(), []int{12}
+	return file_smartcore_bos_electric_v1_electric_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *PullModesRequest) GetName() string {
@@ -895,7 +1037,7 @@ type PullModesResponse struct {
 
 func (x *PullModesResponse) Reset() {
 	*x = PullModesResponse{}
-	mi := &file_smartcore_bos_electric_v1_electric_proto_msgTypes[13]
+	mi := &file_smartcore_bos_electric_v1_electric_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -907,7 +1049,7 @@ func (x *PullModesResponse) String() string {
 func (*PullModesResponse) ProtoMessage() {}
 
 func (x *PullModesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_smartcore_bos_electric_v1_electric_proto_msgTypes[13]
+	mi := &file_smartcore_bos_electric_v1_electric_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -920,7 +1062,7 @@ func (x *PullModesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PullModesResponse.ProtoReflect.Descriptor instead.
 func (*PullModesResponse) Descriptor() ([]byte, []int) {
-	return file_smartcore_bos_electric_v1_electric_proto_rawDescGZIP(), []int{13}
+	return file_smartcore_bos_electric_v1_electric_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *PullModesResponse) GetChanges() []*PullModesResponse_Change {
@@ -954,7 +1096,7 @@ type ElectricMode_Segment struct {
 
 func (x *ElectricMode_Segment) Reset() {
 	*x = ElectricMode_Segment{}
-	mi := &file_smartcore_bos_electric_v1_electric_proto_msgTypes[14]
+	mi := &file_smartcore_bos_electric_v1_electric_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -966,7 +1108,7 @@ func (x *ElectricMode_Segment) String() string {
 func (*ElectricMode_Segment) ProtoMessage() {}
 
 func (x *ElectricMode_Segment) ProtoReflect() protoreflect.Message {
-	mi := &file_smartcore_bos_electric_v1_electric_proto_msgTypes[14]
+	mi := &file_smartcore_bos_electric_v1_electric_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -979,7 +1121,7 @@ func (x *ElectricMode_Segment) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ElectricMode_Segment.ProtoReflect.Descriptor instead.
 func (*ElectricMode_Segment) Descriptor() ([]byte, []int) {
-	return file_smartcore_bos_electric_v1_electric_proto_rawDescGZIP(), []int{1, 0}
+	return file_smartcore_bos_electric_v1_electric_proto_rawDescGZIP(), []int{2, 0}
 }
 
 func (x *ElectricMode_Segment) GetLength() *durationpb.Duration {
@@ -1038,7 +1180,7 @@ type PullDemandResponse_Change struct {
 
 func (x *PullDemandResponse_Change) Reset() {
 	*x = PullDemandResponse_Change{}
-	mi := &file_smartcore_bos_electric_v1_electric_proto_msgTypes[15]
+	mi := &file_smartcore_bos_electric_v1_electric_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1050,7 +1192,7 @@ func (x *PullDemandResponse_Change) String() string {
 func (*PullDemandResponse_Change) ProtoMessage() {}
 
 func (x *PullDemandResponse_Change) ProtoReflect() protoreflect.Message {
-	mi := &file_smartcore_bos_electric_v1_electric_proto_msgTypes[15]
+	mi := &file_smartcore_bos_electric_v1_electric_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1063,7 +1205,7 @@ func (x *PullDemandResponse_Change) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PullDemandResponse_Change.ProtoReflect.Descriptor instead.
 func (*PullDemandResponse_Change) Descriptor() ([]byte, []int) {
-	return file_smartcore_bos_electric_v1_electric_proto_rawDescGZIP(), []int{4, 0}
+	return file_smartcore_bos_electric_v1_electric_proto_rawDescGZIP(), []int{5, 0}
 }
 
 func (x *PullDemandResponse_Change) GetName() string {
@@ -1101,7 +1243,7 @@ type PullActiveModeResponse_Change struct {
 
 func (x *PullActiveModeResponse_Change) Reset() {
 	*x = PullActiveModeResponse_Change{}
-	mi := &file_smartcore_bos_electric_v1_electric_proto_msgTypes[16]
+	mi := &file_smartcore_bos_electric_v1_electric_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1113,7 +1255,7 @@ func (x *PullActiveModeResponse_Change) String() string {
 func (*PullActiveModeResponse_Change) ProtoMessage() {}
 
 func (x *PullActiveModeResponse_Change) ProtoReflect() protoreflect.Message {
-	mi := &file_smartcore_bos_electric_v1_electric_proto_msgTypes[16]
+	mi := &file_smartcore_bos_electric_v1_electric_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1126,7 +1268,7 @@ func (x *PullActiveModeResponse_Change) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PullActiveModeResponse_Change.ProtoReflect.Descriptor instead.
 func (*PullActiveModeResponse_Change) Descriptor() ([]byte, []int) {
-	return file_smartcore_bos_electric_v1_electric_proto_rawDescGZIP(), []int{9, 0}
+	return file_smartcore_bos_electric_v1_electric_proto_rawDescGZIP(), []int{10, 0}
 }
 
 func (x *PullActiveModeResponse_Change) GetName() string {
@@ -1168,7 +1310,7 @@ type PullModesResponse_Change struct {
 
 func (x *PullModesResponse_Change) Reset() {
 	*x = PullModesResponse_Change{}
-	mi := &file_smartcore_bos_electric_v1_electric_proto_msgTypes[17]
+	mi := &file_smartcore_bos_electric_v1_electric_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1180,7 +1322,7 @@ func (x *PullModesResponse_Change) String() string {
 func (*PullModesResponse_Change) ProtoMessage() {}
 
 func (x *PullModesResponse_Change) ProtoReflect() protoreflect.Message {
-	mi := &file_smartcore_bos_electric_v1_electric_proto_msgTypes[17]
+	mi := &file_smartcore_bos_electric_v1_electric_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1193,7 +1335,7 @@ func (x *PullModesResponse_Change) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PullModesResponse_Change.ProtoReflect.Descriptor instead.
 func (*PullModesResponse_Change) Descriptor() ([]byte, []int) {
-	return file_smartcore_bos_electric_v1_electric_proto_rawDescGZIP(), []int{13, 0}
+	return file_smartcore_bos_electric_v1_electric_proto_rawDescGZIP(), []int{14, 0}
 }
 
 func (x *PullModesResponse_Change) GetName() string {
@@ -1235,7 +1377,7 @@ var File_smartcore_bos_electric_v1_electric_proto protoreflect.FileDescriptor
 
 const file_smartcore_bos_electric_v1_electric_proto_rawDesc = "" +
 	"\n" +
-	"(smartcore/bos/electric/v1/electric.proto\x12\x19smartcore.bos.electric.v1\x1a\x1egoogle/protobuf/duration.proto\x1a google/protobuf/field_mask.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a#smartcore/bos/types/v1/change.proto\"\xd7\x02\n" +
+	"(smartcore/bos/electric/v1/electric.proto\x12\x19smartcore.bos.electric.v1\x1a\x1egoogle/protobuf/duration.proto\x1a google/protobuf/field_mask.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a#smartcore/bos/types/v1/change.proto\"\x8c\x04\n" +
 	"\x0eElectricDemand\x12\x18\n" +
 	"\acurrent\x18\x01 \x01(\x02R\acurrent\x12\x1d\n" +
 	"\avoltage\x18\x02 \x01(\x02H\x00R\avoltage\x88\x01\x01\x12\x16\n" +
@@ -1244,13 +1386,38 @@ const file_smartcore_bos_electric_v1_electric_proto_rawDesc = "" +
 	"\n" +
 	"real_power\x18\x05 \x01(\x02H\x02R\trealPower\x88\x01\x01\x12*\n" +
 	"\x0eapparent_power\x18\x06 \x01(\x02H\x03R\rapparentPower\x88\x01\x01\x12*\n" +
-	"\x0ereactive_power\x18\a \x01(\x02H\x04R\rreactivePower\x88\x01\x01B\n" +
+	"\x0ereactive_power\x18\a \x01(\x02H\x04R\rreactivePower\x88\x01\x01\x12@\n" +
+	"\x06phases\x18\b \x03(\v2(.smartcore.bos.electric.v1.ElectricPhaseR\x06phases\x12,\n" +
+	"\x0fneutral_current\x18\t \x01(\x02H\x05R\x0eneutralCurrent\x88\x01\x01\x12!\n" +
+	"\tfrequency\x18\n" +
+	" \x01(\x02H\x06R\tfrequency\x88\x01\x01B\n" +
 	"\n" +
 	"\b_voltageB\x0f\n" +
 	"\r_power_factorB\r\n" +
 	"\v_real_powerB\x11\n" +
 	"\x0f_apparent_powerB\x11\n" +
-	"\x0f_reactive_power\"\x8d\x03\n" +
+	"\x0f_reactive_powerB\x12\n" +
+	"\x10_neutral_currentB\f\n" +
+	"\n" +
+	"_frequency\"\x88\x03\n" +
+	"\rElectricPhase\x12\x1d\n" +
+	"\acurrent\x18\x01 \x01(\x02H\x00R\acurrent\x88\x01\x01\x12\x1d\n" +
+	"\avoltage\x18\x02 \x01(\x02H\x01R\avoltage\x88\x01\x01\x12&\n" +
+	"\fline_voltage\x18\x03 \x01(\x02H\x02R\vlineVoltage\x88\x01\x01\x12\"\n" +
+	"\n" +
+	"real_power\x18\x04 \x01(\x02H\x03R\trealPower\x88\x01\x01\x12*\n" +
+	"\x0eapparent_power\x18\x05 \x01(\x02H\x04R\rapparentPower\x88\x01\x01\x12*\n" +
+	"\x0ereactive_power\x18\x06 \x01(\x02H\x05R\rreactivePower\x88\x01\x01\x12&\n" +
+	"\fpower_factor\x18\a \x01(\x02H\x06R\vpowerFactor\x88\x01\x01B\n" +
+	"\n" +
+	"\b_currentB\n" +
+	"\n" +
+	"\b_voltageB\x0f\n" +
+	"\r_line_voltageB\r\n" +
+	"\v_real_powerB\x11\n" +
+	"\x0f_apparent_powerB\x11\n" +
+	"\x0f_reactive_powerB\x0f\n" +
+	"\r_power_factor\"\x8d\x03\n" +
 	"\fElectricMode\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n" +
 	"\x05title\x18\x02 \x01(\tR\x05title\x12 \n" +
@@ -1350,76 +1517,78 @@ func file_smartcore_bos_electric_v1_electric_proto_rawDescGZIP() []byte {
 	return file_smartcore_bos_electric_v1_electric_proto_rawDescData
 }
 
-var file_smartcore_bos_electric_v1_electric_proto_msgTypes = make([]protoimpl.MessageInfo, 18)
+var file_smartcore_bos_electric_v1_electric_proto_msgTypes = make([]protoimpl.MessageInfo, 19)
 var file_smartcore_bos_electric_v1_electric_proto_goTypes = []any{
 	(*ElectricDemand)(nil),                // 0: smartcore.bos.electric.v1.ElectricDemand
-	(*ElectricMode)(nil),                  // 1: smartcore.bos.electric.v1.ElectricMode
-	(*GetDemandRequest)(nil),              // 2: smartcore.bos.electric.v1.GetDemandRequest
-	(*PullDemandRequest)(nil),             // 3: smartcore.bos.electric.v1.PullDemandRequest
-	(*PullDemandResponse)(nil),            // 4: smartcore.bos.electric.v1.PullDemandResponse
-	(*GetActiveModeRequest)(nil),          // 5: smartcore.bos.electric.v1.GetActiveModeRequest
-	(*UpdateActiveModeRequest)(nil),       // 6: smartcore.bos.electric.v1.UpdateActiveModeRequest
-	(*ClearActiveModeRequest)(nil),        // 7: smartcore.bos.electric.v1.ClearActiveModeRequest
-	(*PullActiveModeRequest)(nil),         // 8: smartcore.bos.electric.v1.PullActiveModeRequest
-	(*PullActiveModeResponse)(nil),        // 9: smartcore.bos.electric.v1.PullActiveModeResponse
-	(*ListModesRequest)(nil),              // 10: smartcore.bos.electric.v1.ListModesRequest
-	(*ListModesResponse)(nil),             // 11: smartcore.bos.electric.v1.ListModesResponse
-	(*PullModesRequest)(nil),              // 12: smartcore.bos.electric.v1.PullModesRequest
-	(*PullModesResponse)(nil),             // 13: smartcore.bos.electric.v1.PullModesResponse
-	(*ElectricMode_Segment)(nil),          // 14: smartcore.bos.electric.v1.ElectricMode.Segment
-	(*PullDemandResponse_Change)(nil),     // 15: smartcore.bos.electric.v1.PullDemandResponse.Change
-	(*PullActiveModeResponse_Change)(nil), // 16: smartcore.bos.electric.v1.PullActiveModeResponse.Change
-	(*PullModesResponse_Change)(nil),      // 17: smartcore.bos.electric.v1.PullModesResponse.Change
-	(*timestamppb.Timestamp)(nil),         // 18: google.protobuf.Timestamp
-	(*fieldmaskpb.FieldMask)(nil),         // 19: google.protobuf.FieldMask
-	(*durationpb.Duration)(nil),           // 20: google.protobuf.Duration
-	(typespb.ChangeType)(0),               // 21: smartcore.bos.types.v1.ChangeType
+	(*ElectricPhase)(nil),                 // 1: smartcore.bos.electric.v1.ElectricPhase
+	(*ElectricMode)(nil),                  // 2: smartcore.bos.electric.v1.ElectricMode
+	(*GetDemandRequest)(nil),              // 3: smartcore.bos.electric.v1.GetDemandRequest
+	(*PullDemandRequest)(nil),             // 4: smartcore.bos.electric.v1.PullDemandRequest
+	(*PullDemandResponse)(nil),            // 5: smartcore.bos.electric.v1.PullDemandResponse
+	(*GetActiveModeRequest)(nil),          // 6: smartcore.bos.electric.v1.GetActiveModeRequest
+	(*UpdateActiveModeRequest)(nil),       // 7: smartcore.bos.electric.v1.UpdateActiveModeRequest
+	(*ClearActiveModeRequest)(nil),        // 8: smartcore.bos.electric.v1.ClearActiveModeRequest
+	(*PullActiveModeRequest)(nil),         // 9: smartcore.bos.electric.v1.PullActiveModeRequest
+	(*PullActiveModeResponse)(nil),        // 10: smartcore.bos.electric.v1.PullActiveModeResponse
+	(*ListModesRequest)(nil),              // 11: smartcore.bos.electric.v1.ListModesRequest
+	(*ListModesResponse)(nil),             // 12: smartcore.bos.electric.v1.ListModesResponse
+	(*PullModesRequest)(nil),              // 13: smartcore.bos.electric.v1.PullModesRequest
+	(*PullModesResponse)(nil),             // 14: smartcore.bos.electric.v1.PullModesResponse
+	(*ElectricMode_Segment)(nil),          // 15: smartcore.bos.electric.v1.ElectricMode.Segment
+	(*PullDemandResponse_Change)(nil),     // 16: smartcore.bos.electric.v1.PullDemandResponse.Change
+	(*PullActiveModeResponse_Change)(nil), // 17: smartcore.bos.electric.v1.PullActiveModeResponse.Change
+	(*PullModesResponse_Change)(nil),      // 18: smartcore.bos.electric.v1.PullModesResponse.Change
+	(*timestamppb.Timestamp)(nil),         // 19: google.protobuf.Timestamp
+	(*fieldmaskpb.FieldMask)(nil),         // 20: google.protobuf.FieldMask
+	(*durationpb.Duration)(nil),           // 21: google.protobuf.Duration
+	(typespb.ChangeType)(0),               // 22: smartcore.bos.types.v1.ChangeType
 }
 var file_smartcore_bos_electric_v1_electric_proto_depIdxs = []int32{
-	18, // 0: smartcore.bos.electric.v1.ElectricMode.start_time:type_name -> google.protobuf.Timestamp
-	14, // 1: smartcore.bos.electric.v1.ElectricMode.segments:type_name -> smartcore.bos.electric.v1.ElectricMode.Segment
-	19, // 2: smartcore.bos.electric.v1.GetDemandRequest.read_mask:type_name -> google.protobuf.FieldMask
-	19, // 3: smartcore.bos.electric.v1.PullDemandRequest.read_mask:type_name -> google.protobuf.FieldMask
-	15, // 4: smartcore.bos.electric.v1.PullDemandResponse.changes:type_name -> smartcore.bos.electric.v1.PullDemandResponse.Change
-	19, // 5: smartcore.bos.electric.v1.GetActiveModeRequest.read_mask:type_name -> google.protobuf.FieldMask
-	1,  // 6: smartcore.bos.electric.v1.UpdateActiveModeRequest.active_mode:type_name -> smartcore.bos.electric.v1.ElectricMode
-	19, // 7: smartcore.bos.electric.v1.UpdateActiveModeRequest.update_mask:type_name -> google.protobuf.FieldMask
-	19, // 8: smartcore.bos.electric.v1.PullActiveModeRequest.read_mask:type_name -> google.protobuf.FieldMask
-	16, // 9: smartcore.bos.electric.v1.PullActiveModeResponse.changes:type_name -> smartcore.bos.electric.v1.PullActiveModeResponse.Change
-	19, // 10: smartcore.bos.electric.v1.ListModesRequest.read_mask:type_name -> google.protobuf.FieldMask
-	1,  // 11: smartcore.bos.electric.v1.ListModesResponse.modes:type_name -> smartcore.bos.electric.v1.ElectricMode
-	19, // 12: smartcore.bos.electric.v1.PullModesRequest.read_mask:type_name -> google.protobuf.FieldMask
-	17, // 13: smartcore.bos.electric.v1.PullModesResponse.changes:type_name -> smartcore.bos.electric.v1.PullModesResponse.Change
-	20, // 14: smartcore.bos.electric.v1.ElectricMode.Segment.length:type_name -> google.protobuf.Duration
-	18, // 15: smartcore.bos.electric.v1.PullDemandResponse.Change.change_time:type_name -> google.protobuf.Timestamp
-	0,  // 16: smartcore.bos.electric.v1.PullDemandResponse.Change.demand:type_name -> smartcore.bos.electric.v1.ElectricDemand
-	18, // 17: smartcore.bos.electric.v1.PullActiveModeResponse.Change.change_time:type_name -> google.protobuf.Timestamp
-	1,  // 18: smartcore.bos.electric.v1.PullActiveModeResponse.Change.active_mode:type_name -> smartcore.bos.electric.v1.ElectricMode
-	21, // 19: smartcore.bos.electric.v1.PullModesResponse.Change.type:type_name -> smartcore.bos.types.v1.ChangeType
-	1,  // 20: smartcore.bos.electric.v1.PullModesResponse.Change.new_value:type_name -> smartcore.bos.electric.v1.ElectricMode
-	1,  // 21: smartcore.bos.electric.v1.PullModesResponse.Change.old_value:type_name -> smartcore.bos.electric.v1.ElectricMode
-	18, // 22: smartcore.bos.electric.v1.PullModesResponse.Change.change_time:type_name -> google.protobuf.Timestamp
-	2,  // 23: smartcore.bos.electric.v1.ElectricApi.GetDemand:input_type -> smartcore.bos.electric.v1.GetDemandRequest
-	3,  // 24: smartcore.bos.electric.v1.ElectricApi.PullDemand:input_type -> smartcore.bos.electric.v1.PullDemandRequest
-	5,  // 25: smartcore.bos.electric.v1.ElectricApi.GetActiveMode:input_type -> smartcore.bos.electric.v1.GetActiveModeRequest
-	6,  // 26: smartcore.bos.electric.v1.ElectricApi.UpdateActiveMode:input_type -> smartcore.bos.electric.v1.UpdateActiveModeRequest
-	7,  // 27: smartcore.bos.electric.v1.ElectricApi.ClearActiveMode:input_type -> smartcore.bos.electric.v1.ClearActiveModeRequest
-	8,  // 28: smartcore.bos.electric.v1.ElectricApi.PullActiveMode:input_type -> smartcore.bos.electric.v1.PullActiveModeRequest
-	10, // 29: smartcore.bos.electric.v1.ElectricApi.ListModes:input_type -> smartcore.bos.electric.v1.ListModesRequest
-	12, // 30: smartcore.bos.electric.v1.ElectricApi.PullModes:input_type -> smartcore.bos.electric.v1.PullModesRequest
-	0,  // 31: smartcore.bos.electric.v1.ElectricApi.GetDemand:output_type -> smartcore.bos.electric.v1.ElectricDemand
-	4,  // 32: smartcore.bos.electric.v1.ElectricApi.PullDemand:output_type -> smartcore.bos.electric.v1.PullDemandResponse
-	1,  // 33: smartcore.bos.electric.v1.ElectricApi.GetActiveMode:output_type -> smartcore.bos.electric.v1.ElectricMode
-	1,  // 34: smartcore.bos.electric.v1.ElectricApi.UpdateActiveMode:output_type -> smartcore.bos.electric.v1.ElectricMode
-	1,  // 35: smartcore.bos.electric.v1.ElectricApi.ClearActiveMode:output_type -> smartcore.bos.electric.v1.ElectricMode
-	9,  // 36: smartcore.bos.electric.v1.ElectricApi.PullActiveMode:output_type -> smartcore.bos.electric.v1.PullActiveModeResponse
-	11, // 37: smartcore.bos.electric.v1.ElectricApi.ListModes:output_type -> smartcore.bos.electric.v1.ListModesResponse
-	13, // 38: smartcore.bos.electric.v1.ElectricApi.PullModes:output_type -> smartcore.bos.electric.v1.PullModesResponse
-	31, // [31:39] is the sub-list for method output_type
-	23, // [23:31] is the sub-list for method input_type
-	23, // [23:23] is the sub-list for extension type_name
-	23, // [23:23] is the sub-list for extension extendee
-	0,  // [0:23] is the sub-list for field type_name
+	1,  // 0: smartcore.bos.electric.v1.ElectricDemand.phases:type_name -> smartcore.bos.electric.v1.ElectricPhase
+	19, // 1: smartcore.bos.electric.v1.ElectricMode.start_time:type_name -> google.protobuf.Timestamp
+	15, // 2: smartcore.bos.electric.v1.ElectricMode.segments:type_name -> smartcore.bos.electric.v1.ElectricMode.Segment
+	20, // 3: smartcore.bos.electric.v1.GetDemandRequest.read_mask:type_name -> google.protobuf.FieldMask
+	20, // 4: smartcore.bos.electric.v1.PullDemandRequest.read_mask:type_name -> google.protobuf.FieldMask
+	16, // 5: smartcore.bos.electric.v1.PullDemandResponse.changes:type_name -> smartcore.bos.electric.v1.PullDemandResponse.Change
+	20, // 6: smartcore.bos.electric.v1.GetActiveModeRequest.read_mask:type_name -> google.protobuf.FieldMask
+	2,  // 7: smartcore.bos.electric.v1.UpdateActiveModeRequest.active_mode:type_name -> smartcore.bos.electric.v1.ElectricMode
+	20, // 8: smartcore.bos.electric.v1.UpdateActiveModeRequest.update_mask:type_name -> google.protobuf.FieldMask
+	20, // 9: smartcore.bos.electric.v1.PullActiveModeRequest.read_mask:type_name -> google.protobuf.FieldMask
+	17, // 10: smartcore.bos.electric.v1.PullActiveModeResponse.changes:type_name -> smartcore.bos.electric.v1.PullActiveModeResponse.Change
+	20, // 11: smartcore.bos.electric.v1.ListModesRequest.read_mask:type_name -> google.protobuf.FieldMask
+	2,  // 12: smartcore.bos.electric.v1.ListModesResponse.modes:type_name -> smartcore.bos.electric.v1.ElectricMode
+	20, // 13: smartcore.bos.electric.v1.PullModesRequest.read_mask:type_name -> google.protobuf.FieldMask
+	18, // 14: smartcore.bos.electric.v1.PullModesResponse.changes:type_name -> smartcore.bos.electric.v1.PullModesResponse.Change
+	21, // 15: smartcore.bos.electric.v1.ElectricMode.Segment.length:type_name -> google.protobuf.Duration
+	19, // 16: smartcore.bos.electric.v1.PullDemandResponse.Change.change_time:type_name -> google.protobuf.Timestamp
+	0,  // 17: smartcore.bos.electric.v1.PullDemandResponse.Change.demand:type_name -> smartcore.bos.electric.v1.ElectricDemand
+	19, // 18: smartcore.bos.electric.v1.PullActiveModeResponse.Change.change_time:type_name -> google.protobuf.Timestamp
+	2,  // 19: smartcore.bos.electric.v1.PullActiveModeResponse.Change.active_mode:type_name -> smartcore.bos.electric.v1.ElectricMode
+	22, // 20: smartcore.bos.electric.v1.PullModesResponse.Change.type:type_name -> smartcore.bos.types.v1.ChangeType
+	2,  // 21: smartcore.bos.electric.v1.PullModesResponse.Change.new_value:type_name -> smartcore.bos.electric.v1.ElectricMode
+	2,  // 22: smartcore.bos.electric.v1.PullModesResponse.Change.old_value:type_name -> smartcore.bos.electric.v1.ElectricMode
+	19, // 23: smartcore.bos.electric.v1.PullModesResponse.Change.change_time:type_name -> google.protobuf.Timestamp
+	3,  // 24: smartcore.bos.electric.v1.ElectricApi.GetDemand:input_type -> smartcore.bos.electric.v1.GetDemandRequest
+	4,  // 25: smartcore.bos.electric.v1.ElectricApi.PullDemand:input_type -> smartcore.bos.electric.v1.PullDemandRequest
+	6,  // 26: smartcore.bos.electric.v1.ElectricApi.GetActiveMode:input_type -> smartcore.bos.electric.v1.GetActiveModeRequest
+	7,  // 27: smartcore.bos.electric.v1.ElectricApi.UpdateActiveMode:input_type -> smartcore.bos.electric.v1.UpdateActiveModeRequest
+	8,  // 28: smartcore.bos.electric.v1.ElectricApi.ClearActiveMode:input_type -> smartcore.bos.electric.v1.ClearActiveModeRequest
+	9,  // 29: smartcore.bos.electric.v1.ElectricApi.PullActiveMode:input_type -> smartcore.bos.electric.v1.PullActiveModeRequest
+	11, // 30: smartcore.bos.electric.v1.ElectricApi.ListModes:input_type -> smartcore.bos.electric.v1.ListModesRequest
+	13, // 31: smartcore.bos.electric.v1.ElectricApi.PullModes:input_type -> smartcore.bos.electric.v1.PullModesRequest
+	0,  // 32: smartcore.bos.electric.v1.ElectricApi.GetDemand:output_type -> smartcore.bos.electric.v1.ElectricDemand
+	5,  // 33: smartcore.bos.electric.v1.ElectricApi.PullDemand:output_type -> smartcore.bos.electric.v1.PullDemandResponse
+	2,  // 34: smartcore.bos.electric.v1.ElectricApi.GetActiveMode:output_type -> smartcore.bos.electric.v1.ElectricMode
+	2,  // 35: smartcore.bos.electric.v1.ElectricApi.UpdateActiveMode:output_type -> smartcore.bos.electric.v1.ElectricMode
+	2,  // 36: smartcore.bos.electric.v1.ElectricApi.ClearActiveMode:output_type -> smartcore.bos.electric.v1.ElectricMode
+	10, // 37: smartcore.bos.electric.v1.ElectricApi.PullActiveMode:output_type -> smartcore.bos.electric.v1.PullActiveModeResponse
+	12, // 38: smartcore.bos.electric.v1.ElectricApi.ListModes:output_type -> smartcore.bos.electric.v1.ListModesResponse
+	14, // 39: smartcore.bos.electric.v1.ElectricApi.PullModes:output_type -> smartcore.bos.electric.v1.PullModesResponse
+	32, // [32:40] is the sub-list for method output_type
+	24, // [24:32] is the sub-list for method input_type
+	24, // [24:24] is the sub-list for extension type_name
+	24, // [24:24] is the sub-list for extension extendee
+	0,  // [0:24] is the sub-list for field type_name
 }
 
 func init() { file_smartcore_bos_electric_v1_electric_proto_init() }
@@ -1428,7 +1597,8 @@ func file_smartcore_bos_electric_v1_electric_proto_init() {
 		return
 	}
 	file_smartcore_bos_electric_v1_electric_proto_msgTypes[0].OneofWrappers = []any{}
-	file_smartcore_bos_electric_v1_electric_proto_msgTypes[14].OneofWrappers = []any{
+	file_smartcore_bos_electric_v1_electric_proto_msgTypes[1].OneofWrappers = []any{}
+	file_smartcore_bos_electric_v1_electric_proto_msgTypes[15].OneofWrappers = []any{
 		(*ElectricMode_Segment_Fixed)(nil),
 	}
 	type x struct{}
@@ -1437,7 +1607,7 @@ func file_smartcore_bos_electric_v1_electric_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_smartcore_bos_electric_v1_electric_proto_rawDesc), len(file_smartcore_bos_electric_v1_electric_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   18,
+			NumMessages:   19,
 			NumExtensions: 0,
 			NumServices:   2,
 		},
