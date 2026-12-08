@@ -10,10 +10,6 @@ import (
 	"github.com/smart-core-os/sc-bos/pkg/driver/bacnet/known"
 )
 
-func ptr[T any](v T, err error) (*T, error) {
-	return &v, err
-}
-
 func valuesEquivalent(a, b any) bool {
 	return fmt.Sprintf("%v", a) == fmt.Sprintf("%v", b)
 }
