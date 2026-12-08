@@ -56,10 +56,14 @@ Usage and produced read only the last reading in each interval when that is quic
 An interval with nothing recorded is left as a gap in the chart and an empty CSV cell.
 History only records a reading when it changes, unless the automation's `source.maxInterval` is set, so an idle meter
 leaves gaps too.
-To chart every interval, set `maxInterval` a little shorter than the shortest interval you chart: `"55s"` for
-one-minute intervals.
-The heartbeat reads the meter `maxInterval` after the last record, so `"1m"` spaces records slightly more than a
-minute apart and leaves the odd one-minute interval empty.
+To chart every one-minute interval, read the meter on the minute (`source.pollingSchedule: "* * * * *"`) and set
+`maxInterval` to `"1m"`: a changing value is then recorded once a minute, on the minute.
+A value that isn't changing is recorded by the heartbeat, which reads the meter `maxInterval` after the last record,
+so those records drift slightly later and leave the odd interval empty.
+Don't set `maxInterval` shorter than the polling period: the heartbeat reads the meter whenever nothing has been
+recorded for `maxInterval`, so `"55s"` records a changing value twice in most minutes, at about :55 and again at :00.
+Without a polling schedule every change is recorded as it arrives, and `maxInterval` only fills in for an idle meter;
+there, `"55s"` puts a record in every one-minute interval.
 With that set, a gap means the meter couldn't be read.
 CSV times include the UTC offset, so the repeated hour when the clocks go back stays distinct.
 When the range includes now, the chart adds each interval as it ends without reloading the rest.
