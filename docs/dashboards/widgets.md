@@ -83,8 +83,19 @@ When the range includes now, the chart adds each interval as it ends without rel
 ```
 
 All props are optional and only set what the page opens with.
-`register` is one of `meter.usage`, `meter.produced`, `electric.realPower`, `electric.apparentPower`,
-`electric.reactivePower`, `electric.current`, `electric.voltage` or `electric.powerFactor`.
+`register` is one of:
+
+- Meter: `meter.usage` or `meter.produced`.
+- Electric totals: `electric.realPower`, `electric.apparentPower`, `electric.reactivePower`, `electric.current`,
+  `electric.voltage` or `electric.powerFactor`.
+- Supply: `electric.neutralCurrent` or `electric.frequency`.
+- Per phase, where `<n>` is 1, 2 or 3: `electric.l<n>.realPower`, `electric.l<n>.apparentPower`,
+  `electric.l<n>.reactivePower`, `electric.l<n>.current`, `electric.l<n>.voltage` (line-to-neutral) or
+  `electric.l<n>.powerFactor`, for example `electric.l1.current`.
+- Line-to-line voltage: `electric.l1l2.voltage`, `electric.l2l3.voltage` or `electric.l3l1.voltage`.
+
+A meter that doesn't report a register, such as L2 on a single-phase meter, charts as a gap.
+
 `interval` is `auto`, `1m`, `5m`, `15m`, `1h`, `1d` or `1M`.
 
 ## Environmental Widgets

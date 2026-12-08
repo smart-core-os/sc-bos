@@ -44,11 +44,15 @@ export const Units = {
   'reactivePower': 'kVAR',
   'powerFactor': '',
   'voltage': 'V',
+  'lineVoltage': 'V',
+  'neutralCurrent': 'A',
+  'frequency': 'Hz',
 }
 const div = (v, fac) => {
   if (v === null || v === undefined) return null;
   return v / fac;
 }
+// These also select from one entry of ElectricDemand.phasesList, whose fields share their names with the totals.
 export const selectors = {
   'current': (record) => record?.current,
   'realPower': (record) => div(record?.realPower, 1000),
@@ -56,6 +60,9 @@ export const selectors = {
   'reactivePower': (record) => div(record?.reactivePower, 1000),
   'powerFactor': (record) => record?.powerFactor,
   'voltage': (record) => record?.voltage,
+  'lineVoltage': (record) => record?.lineVoltage,
+  'neutralCurrent': (record) => record?.neutralCurrent,
+  'frequency': (record) => record?.frequency,
 }
 
 /**

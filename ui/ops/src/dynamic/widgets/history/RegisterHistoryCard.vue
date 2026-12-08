@@ -72,7 +72,7 @@
         <line-chart :options="chartOptions" :data="chartData" :plugins="[vueLegendPlugin]"/>
       </div>
       <div v-if="names.length === 0" class="chart__overlay text-medium-emphasis">
-        Pick one or more meters to chart their {{ selectedRegister.title.toLowerCase() }}.
+        Pick one or more meters to chart their {{ registerPhrase }}.
       </div>
       <div v-else-if="showNoData" class="chart__overlay">
         <no-data-graphic class="no-data-graphic"/>
@@ -169,9 +169,19 @@ const SLOW_REQUESTS = 60;
 
 // --- register
 
-const registerItems = registers.map(r => ({title: r.title, value: r.id}));
+// a heading before each group, so the list of registers stays easy to scan
+const registerItems = registers.flatMap((r, i) => {
+  const item = {title: r.title, value: r.id};
+  if (r.group === registers[i - 1]?.group) return [item];
+  return [{type: 'subheader', title: r.group}, item];
+});
 const registerId = useLocalProp(toRef(props, 'register'));
 const selectedRegister = computed(() => findRegister(registerId.value) ?? registers[0]);
+// The register's title mid-sentence: 'Current (L1)' becomes 'current (L1)', keeping the phase's capital.
+const registerPhrase = computed(() => {
+  const t = selectedRegister.value.title;
+  return t.charAt(0).toLowerCase() + t.slice(1);
+});
 
 // --- meters
 
@@ -208,7 +218,7 @@ watch(() => selectedRegister.value.trait, async (trait) => {
     const list = (ns) => ns.map(n => titles.value[n] ?? knownTitles[n] ?? n).join(', ');
     const notes = [];
     if (dropped.length > 0) {
-      notes.push(`Set aside ${list(dropped)}: ${selectedRegister.value.title.toLowerCase()} isn't recorded for ` +
+      notes.push(`Set aside ${list(dropped)}: ${registerPhrase.value} isn't recorded for ` +
           `${dropped.length === 1 ? 'it' : 'them'}.`);
     }
     if (restored.length > 0) notes.push(`Brought back ${list(restored)}.`);
