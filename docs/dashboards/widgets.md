@@ -38,6 +38,51 @@ Can be configured to show different power metrics such as apparent power (kVA), 
 
 An alternative to the [Energy History Widget](#energy-history-widget) that also shows a total summary.
 
+### Meter Register History Widget
+
+![Meter Register History Widget](../assets/dashboard/widgets/meter-register-history.png)
+
+Lets the user pick one or more meters, one register (meter usage or produced, power, current, voltage or power
+factor), a date range and an interval, and charts the recorded history.
+Instantaneous registers show the average in each interval; usage and produced show how much the meter reading went up
+in each interval, in the meter's own unit.
+Export CSV downloads the charted values, one row per interval and one column per meter shown on the chart.
+
+It reads the Meter and Electric trait history the controller records, so each meter needs a `history` automation for
+the traits it should chart.
+Instantaneous registers read every record in the range, 1,000 at a time, so long ranges of one-minute data are slow to
+load; the widget warns while such a range loads and shows progress.
+Usage and produced read only the last reading in each interval when that is quicker.
+An interval with nothing recorded is left as a gap in the chart and an empty CSV cell.
+History only records a reading when it changes, unless the automation's `source.maxInterval` is set, so an idle meter
+leaves gaps too.
+To chart every interval, set `maxInterval` a little shorter than the shortest interval you chart: `"55s"` for
+one-minute intervals.
+The heartbeat reads the meter `maxInterval` after the last record, so `"1m"` spaces records slightly more than a
+minute apart and leaves the odd one-minute interval empty.
+With that set, a gap means the meter couldn't be read.
+CSV times include the UTC offset, so the repeated hour when the clocks go back stays distinct.
+When the range includes now, the chart adds each interval as it ends without reloading the rest.
+
+```json
+{
+  "component": "builtin:history/RegisterHistoryCard",
+  "props": {
+    "title": "Meter Readings",
+    "register": "meter.usage",
+    "names": ["van/uk/brum/ugs/devices/EMT-L00-01"],
+    "start": "day-7",
+    "end": "day",
+    "interval": "auto"
+  }
+}
+```
+
+All props are optional and only set what the page opens with.
+`register` is one of `meter.usage`, `meter.produced`, `electric.realPower`, `electric.apparentPower`,
+`electric.reactivePower`, `electric.current`, `electric.voltage` or `electric.powerFactor`.
+`interval` is `auto`, `1m`, `5m`, `15m`, `1h`, `1d` or `1M`.
+
 ## Environmental Widgets
 
 ### Environmental Air Quality Widget

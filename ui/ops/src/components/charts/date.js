@@ -18,6 +18,8 @@ import {computed, toValue} from 'vue';
  * @param {import('vue').MaybeRefOrGetter<keyof useStartOf | string | number | Date>} start
  * @param {import('vue').MaybeRefOrGetter<keyof useStartOf | string | number | Date>} end
  * @param {import('vue').MaybeRefOrGetter<null | undefined | number | string>} offset
+ * @param {import('vue').MaybeRefOrGetter<null | undefined | {unit: 'minute'|'hour'|'day'|'month', step?: number}>} [interval]
+ *   - when set, the gap between edges, instead of one chosen from the length of the period
  * @return {{
  *   edges: import('vue').ComputedRef<Date[]>,
  *   pastEdges: import('vue').ComputedRef<Date[]>,
@@ -26,7 +28,7 @@ import {computed, toValue} from 'vue';
  *   endDate: import('vue').Ref<Date|null>
  * }}
  */
-export function useDateScale(start, end, offset) {
+export function useDateScale(start, end, offset, interval) {
   const {start: startDate, end: endDate} = usePeriod(start, end, offset);
 
   // Returns a named period that should be used for calculating how many ticks between startDate and endDate we should use.
@@ -47,6 +49,18 @@ export function useDateScale(start, end, offset) {
     const start = startDate.value;
     const end = endDate.value;
     if (!start || !end || start >= end) return [];
+
+    const _interval = toValue(interval);
+    if (_interval) {
+      const opts = {step: _interval.step ?? 1};
+      const fn = {
+        minute: eachMinuteOfInterval,
+        hour: eachHourOfInterval,
+        day: eachDayOfInterval,
+        month: eachMonthOfInterval,
+      }[_interval.unit];
+      if (fn) return clampEdges(fn({start, end}, opts), start, end);
+    }
 
     // we want to maintain no more than about 60 edges, so we increase the gaps between edges as the range increases
     switch (tickUnit.value) {
@@ -74,6 +88,21 @@ export function useDateScale(start, end, offset) {
     tickUnit,
     startDate, endDate
   }
+}
+
+/**
+ * Makes sure edges start at start and end at end.
+ * The eachXOfInterval functions round the first edge down (a monthly interval starting mid-month begins at the start of
+ * that month) and stop at the last whole step, so the first and last buckets may be shorter than the rest.
+ *
+ * @param {Date[]} edges
+ * @param {Date} start
+ * @param {Date} end
+ * @return {Date[]}
+ */
+function clampEdges(edges, start, end) {
+  const res = edges.filter(e => e > start && e < end);
+  return [start, ...res, end];
 }
 
 /**

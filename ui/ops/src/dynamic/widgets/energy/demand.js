@@ -1,8 +1,8 @@
-import {timestampToDate} from '@/api/convpb.js';
 import {getDemand, listElectricDemandHistory} from '@/api/sc/traits/electric.js';
 import {useAction} from '@/composables/action.js';
+import {useHistoryBuckets} from '@/dynamic/widgets/history/useHistoryBuckets.js';
 import {usePullMetadata} from '@/traits/metadata/metadata.js';
-import {computed, effectScope, reactive, ref, toValue, watch} from 'vue';
+import {computed, effectScope, reactive, toValue, watch} from 'vue';
 
 /**
  * Returns the first property name in priorities that exists (and is non-zero) from the first non-null name.
@@ -49,7 +49,7 @@ const div = (v, fac) => {
   if (v === null || v === undefined) return null;
   return v / fac;
 }
-const selectors = {
+export const selectors = {
   'current': (record) => record?.current,
   'realPower': (record) => div(record?.realPower, 1000),
   'apparentPower': (record) => div(record?.apparentPower, 1000),
@@ -74,12 +74,7 @@ export function useDemand(name, edges, metric) {
     if (!m) return null;
     return selectors[m] || null;
   });
-  const aggregate = (values) => {
-    if (values.length === 0) return null;
-    const sum = values.reduce((a, b) => a + b, 0);
-    return sum / values.length;
-  }
-  const between = useDemandBetween(name, edges, select, aggregate);
+  const between = useDemandBetween(name, edges, select, 'mean');
   return computed(() => {
     const _edges = toValue(edges);
     const _between = toValue(between);
@@ -169,8 +164,7 @@ export function usePeakDemand(name, edges, metric) {
     if (!m) return null;
     return selectors[m] || null;
   });
-  const aggregate = (values) => Math.max(...values);
-  const between = useDemandBetween(name, edges, select, aggregate);
+  const between = useDemandBetween(name, edges, select, 'max');
   return computed(() => {
     const _edges = toValue(edges);
     const _between = toValue(between);
@@ -231,123 +225,25 @@ export function usePeakDemands(names, edges, metric) {
 }
 
 /**
- * Returns an array of the results of applying aggregate to all demand records between each pair of edges.
- * The result at index i is the result of applying aggregate to all records between edges[i] and edges[i+1].
- * If there are no records between a pair of edges, the result for that pair is null.
+ * Returns the average (mode 'mean') or peak (mode 'max') of the selected value for each pair of edges.
+ * The result at index i covers records between edges[i] and edges[i+1], and is null if there are none.
  *
  * @param {import('vue').MaybeRefOrGetter<string>} name
  * @param {import('vue').MaybeRefOrGetter<Date[]>} edges
  * @param {import('vue').MaybeRefOrGetter<null|function(import('@smart-core-os/sc-bos-ui-gen/proto/smartcore/bos/electric/v1/electric_pb').ElectricDemand.AsObject):(number|null)>} select
- * @param {function(number[]):number} aggregate
- * @return {import('vue').ComputedRef<(number|null)[]>}
+ * @param {'mean'|'max'} mode
+ * @return {import('vue').ShallowRef<(number|null)[]>}
  */
-function useDemandBetween(name, edges, select, aggregate) {
-  // Our history query must real all records that lie between the earliest and latest edge.
-  // We don't have to keep all these records in memory though.
-
-  const baseQuery = computed(() => {
-    const _edges = toValue(edges);
-    if (_edges.length < 2) return null;
-    const nameVal = toValue(name);
-    if (!nameVal) return null;
-    return {
-      name: nameVal,
-      period: {
-        startTime: _edges[0],
-        endTime: _edges[_edges.length - 1],
-      },
-      pageSize: 1000, // we're likely going to be getting a lot of records
-      // we want to get the newest records first, this makes the most sense for charts
-      orderBy: 'record_time DESC',
-    }
-  });
-
-  /**
-   * @typedef {Object} Segment
-   * @property {number[]} entries
-   */
-
-  /**
-   * Compacts segment entries into a single entry using the aggregate function.
-   *
-   * @param {Segment} segment
-   */
-  const compact = (segment) => {
-    if (segment.entries.length <= 1) return;
-    segment.entries = [aggregate(segment.entries)];
-  }
-  /** @type {import('vue').Reactive<Record<number, Segment>>} */
-  const segments = reactive({}); // keyed by Date.getTime()
-
-  /**
-   * Updates segments with the data found in records.
-   * Modified segments will be compacted.
-   *
-   * @param {import('@smart-core-os/sc-bos-ui-gen/proto/smartcore/bos/electric/v1/electric_history_pb').ElectricDemandRecord.AsObject[]} records - in descending order
-   * @param {Date[]} edges - in ascending order
-   */
-  const processPage = (records, edges) => {
-    if (records.length === 0) return;
-    if (edges.length < 2) return;
+function useDemandBetween(name, edges, select, mode) {
+  const source = computed(() => {
     const _select = toValue(select);
-
-    let edgeIndex = edges.length - 2; // start at the end
-    let edgeTime = edges[edgeIndex].getTime();
-    for (const record of records) {
-      const recordTime = timestampToDate(record.recordTime).getTime();
-      for (; edgeIndex >= 0 && recordTime < edgeTime; edgeIndex--) {
-        // move to the next edge
-        edgeTime = edges[edgeIndex].getTime();
-      }
-      if (edgeIndex < 0) break; // no more edges to process
-
-      // record is between edges[edgeIndex] and edges[edgeIndex+1]
-      const segmentKey = edgeTime;
-      const segment = segments[segmentKey] ??= {entries: []};
-      const value = _select?.(record.electricDemand);
-      if (value !== null && value !== undefined) {
-        segment.entries.push(value);
-      }
-    }
-  }
-
-  // abort is used to exit early from the following action,
-  // which would block until all pages have been read.
-  const abort = ref(false);
-  watch(baseQuery, () => abort.value = true);
-
-  useAction(baseQuery, async (req) => {
-    // clear existing segments
-    for (const key of Object.keys(segments)) {
-      delete segments[key];
-    }
-    const _edges = toValue(edges);
-    const pageReq = {...req, pageToken: ''};
-    try {
-      do {
-        const res = await listElectricDemandHistory(pageReq)
-        processPage(res.electricDemandRecordsList, _edges);
-        pageReq.pageToken = res.nextPageToken;
-      } while (pageReq.pageToken !== '' && !abort.value);
-
-      // compact all segments once all pages are read
-      for (const segment of Object.values(segments)) {
-        compact(segment);
-      }
-    } catch (e) {
-      console.error('failed to list electric demand history for', req.name, ':', e.message ?? e);
-    } finally {
-      abort.value = false;
-    }
-  })
-
-  return computed(() => {
-    const _edges = toValue(edges);
-    if (_edges.length < 2) return [];
-    return _edges.slice(0, -1).map(e => {
-      const segment = segments[e.getTime()];
-      if (!segment || segment.entries.length === 0) return null;
-      return segment.entries[0];
-    });
-  })
+    if (!_select) return null;
+    return {
+      list: listElectricDemandHistory,
+      recordsKey: 'electricDemandRecordsList',
+      select: (record) => _select(record.electricDemand),
+      mode,
+    };
+  });
+  return useHistoryBuckets(name, edges, source).values;
 }

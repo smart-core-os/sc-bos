@@ -23,6 +23,7 @@ export const builtinWidgets = {
   'general/OpenWeatherMap': defineAsyncComponent(() => import('@/dynamic/widgets/general/OpenWeatherMap.vue')),
   'general/PlaceholderCard': defineAsyncComponent(() => import('@/dynamic/widgets/general/PlaceholderCard.vue')),
   'graphic/LayeredGraphic': defineAsyncComponent(() => import('@/dynamic/widgets/graphic/LayeredGraphic.vue')),
+  'history/RegisterHistoryCard': defineAsyncComponent(() => import('@/dynamic/widgets/history/RegisterHistoryCard.vue')),
   'meter/EnergyVsBaselineCard': defineAsyncComponent(() => import('@/dynamic/widgets/meter/EnergyVsBaselineCard.vue')),
   'meter/MeterHealthCard': defineAsyncComponent(() => import('@/dynamic/widgets/meter/MeterHealthCard.vue')),
   'meter/MeterDensityCard': defineAsyncComponent(() => import('@/dynamic/widgets/meter/MeterDensityCard.vue')),

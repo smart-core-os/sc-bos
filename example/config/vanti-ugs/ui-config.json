@@ -866,6 +866,28 @@
               ]
             },
             {
+              "title": "Meter History",
+              "icon": "mdi-chart-line",
+              "layout": "builtin:LayoutMainSide",
+              "path": "meter-history",
+              "mainWidgetMinHeight": 0,
+              "main": [
+                {
+                  "component": "builtin:history/RegisterHistoryCard",
+                  "props": {
+                    "title": "Meter Readings",
+                    "register": "meter.usage",
+                    "names": [
+                      "van/uk/brum/ugs/devices/EMT-L00-01",
+                      "van/uk/brum/ugs/devices/EMT-L00-02"
+                    ],
+                    "start": "day-7",
+                    "end": "day"
+                  }
+                }
+              ]
+            },
+            {
               "title": "Water",
               "icon": "mdi-water",
               "layout": "builtin:LayoutMainSide",
