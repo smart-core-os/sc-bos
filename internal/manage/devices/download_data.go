@@ -204,7 +204,7 @@ func (s *Server) getTraitInfo() map[string]traitInfo {
 			},
 		},
 		string(trait.Electric): {
-			headers: []string{"electric.current", "electric.voltage", "electric.powerfactor", "electric.realpower", "electric.apparentpower", "electric.reactivepower"},
+			headers: electricHeaders(),
 			get: func(ctx context.Context, name string) (map[string]string, error) {
 				c := electricpb.NewElectricApiClient(s.m.ClientConn())
 				data, err := c.GetDemand(ctx, &electricpb.GetDemandRequest{Name: name})
@@ -565,7 +565,12 @@ func airTemperatureToRow(d *airtemperaturepb.AirTemperature) map[string]string {
 }
 
 func electricDemandToRow(d *electricpb.ElectricDemand) map[string]string {
-	vals := make(map[string]string)
+	// Every column is present, so a history record copied over the previous one's row clears what it doesn't report.
+	headers := electricHeaders()
+	vals := make(map[string]string, len(headers))
+	for _, h := range headers {
+		vals[h] = ""
+	}
 	if d.Current != 0 {
 		vals["electric.current"] = fmt.Sprintf("%.3f", d.Current)
 	}
@@ -584,7 +589,54 @@ func electricDemandToRow(d *electricpb.ElectricDemand) map[string]string {
 	if d.ReactivePower != nil {
 		vals["electric.reactivepower"] = fmt.Sprintf("%.3f", *d.ReactivePower)
 	}
+	for i, p := range d.Phases {
+		if i >= len(electricLineVoltageCols) {
+			break // only three-phase supplies have columns
+		}
+		for _, c := range electricPhaseCols {
+			if v := c.get(p); v != nil {
+				vals[fmt.Sprintf(c.col, i+1)] = fmt.Sprintf("%.3f", *v)
+			}
+		}
+		if p.LineVoltage != nil {
+			vals[electricLineVoltageCols[i]] = fmt.Sprintf("%.3f", *p.LineVoltage)
+		}
+	}
+	if d.NeutralCurrent != nil {
+		vals["electric.neutralcurrent"] = fmt.Sprintf("%.3f", *d.NeutralCurrent)
+	}
+	if d.Frequency != nil {
+		vals["electric.frequency"] = fmt.Sprintf("%.3f", *d.Frequency)
+	}
 	return vals
+}
+
+// electricPhaseCols are the columns repeated for each phase, in header order. %d is the phase number, 1 for L1.
+var electricPhaseCols = []struct {
+	col string
+	get func(*electricpb.ElectricPhase) *float32
+}{
+	{"electric.l%d.current", func(p *electricpb.ElectricPhase) *float32 { return p.Current }},
+	{"electric.l%d.voltage", func(p *electricpb.ElectricPhase) *float32 { return p.Voltage }},
+	{"electric.l%d.powerfactor", func(p *electricpb.ElectricPhase) *float32 { return p.PowerFactor }},
+	{"electric.l%d.realpower", func(p *electricpb.ElectricPhase) *float32 { return p.RealPower }},
+	{"electric.l%d.apparentpower", func(p *electricpb.ElectricPhase) *float32 { return p.ApparentPower }},
+	{"electric.l%d.reactivepower", func(p *electricpb.ElectricPhase) *float32 { return p.ReactivePower }},
+}
+
+// electricLineVoltageCols holds the column for each phase's line voltage: phase 1's is L1-L2, and so on.
+var electricLineVoltageCols = [...]string{"electric.l1l2.voltage", "electric.l2l3.voltage", "electric.l3l1.voltage"}
+
+// electricHeaders lists the totals first, so the columns that existed before per-phase values keep their place.
+func electricHeaders() []string {
+	h := []string{"electric.current", "electric.voltage", "electric.powerfactor", "electric.realpower", "electric.apparentpower", "electric.reactivepower"}
+	for n := 1; n <= len(electricLineVoltageCols); n++ {
+		for _, c := range electricPhaseCols {
+			h = append(h, fmt.Sprintf(c.col, n))
+		}
+	}
+	h = append(h, electricLineVoltageCols[:]...)
+	return append(h, "electric.neutralcurrent", "electric.frequency")
 }
 
 func enterLeaveEventToRow(d *enterleavesensorpb.EnterLeaveEvent) map[string]string {

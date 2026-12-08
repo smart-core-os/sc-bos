@@ -26,6 +26,7 @@ import (
 	"github.com/smart-core-os/sc-bos/pkg/proto/airqualitysensorpb"
 	"github.com/smart-core-os/sc-bos/pkg/proto/airtemperaturepb"
 	"github.com/smart-core-os/sc-bos/pkg/proto/devicespb"
+	"github.com/smart-core-os/sc-bos/pkg/proto/electricpb"
 	"github.com/smart-core-os/sc-bos/pkg/proto/metadatapb"
 	"github.com/smart-core-os/sc-bos/pkg/proto/meterpb"
 	"github.com/smart-core-os/sc-bos/pkg/proto/occupancysensorpb"
@@ -180,6 +181,68 @@ func TestServer_DownloadDevicesHTTPHandler_meterProduced(t *testing.T) {
 	ct.assertCellValue("d3", "meter.producedunit", "kWh")
 }
 
+// TestServer_DownloadDevicesHTTPHandler_electricPhases covers the per-phase, line-to-line, neutral and
+// frequency columns: each lands in its own column, and anything the meter doesn't report is left empty.
+func TestServer_DownloadDevicesHTTPHandler_electricPhases(t *testing.T) {
+	n := node.New("test")
+	f := func(v float32) *float32 { return &v }
+
+	announceElectric := func(name string, demand *electricpb.ElectricDemand) {
+		model := electricpb.NewModel()
+		_, _ = model.UpdateDemand(demand)
+		n.Announce(name,
+			node.HasServer(electricpb.RegisterElectricApiServer, electricpb.ElectricApiServer(electricpb.NewModelServer(model))),
+			node.HasTrait(trait.Electric),
+		)
+	}
+	// three-phase, but L2 isn't reported
+	announceElectric("d1", &electricpb.ElectricDemand{
+		Current:        20,
+		NeutralCurrent: f(1.5),
+		Frequency:      f(50.01),
+		Phases: []*electricpb.ElectricPhase{
+			{Current: f(10), Voltage: f(231), LineVoltage: f(401), RealPower: f(1000)},
+			{},
+			{Current: f(30), ReactivePower: f(300), LineVoltage: f(403)},
+		},
+	})
+	// totals only
+	announceElectric("d2", &electricpb.ElectricDemand{Current: 5, RealPower: f(1100)})
+
+	s, rt := newDownloadedServer(t, n)
+	devicesUrl, err := s.GetDownloadDevicesUrl(context.Background(), &devicespb.GetDownloadDevicesUrlRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := httptest.NewRecorder()
+	rt.ServeHTTP(rec, httptest.NewRequest("GET", devicesUrl.Url, nil))
+	res := rec.Result()
+	if res.StatusCode != 200 {
+		t.Fatalf("HTTP status code: expected 200, got %d", res.StatusCode)
+	}
+	ct := newCsvTester(t, res.Body)
+
+	ct.assertCellValue("d1", "electric.current", "20.000")
+	ct.assertCellValue("d1", "electric.l1.current", "10.000")
+	ct.assertCellValue("d1", "electric.l1.voltage", "231.000")
+	ct.assertCellValue("d1", "electric.l1.realpower", "1000.000")
+	ct.assertCellValue("d1", "electric.l1.powerfactor", "")
+	ct.assertCellValue("d1", "electric.l2.current", "")
+	ct.assertCellValue("d1", "electric.l3.current", "30.000")
+	ct.assertCellValue("d1", "electric.l3.reactivepower", "300.000")
+	ct.assertCellValue("d1", "electric.l1l2.voltage", "401.000")
+	ct.assertCellValue("d1", "electric.l2l3.voltage", "")
+	ct.assertCellValue("d1", "electric.l3l1.voltage", "403.000")
+	ct.assertCellValue("d1", "electric.neutralcurrent", "1.500")
+	ct.assertCellValue("d1", "electric.frequency", "50.010")
+
+	ct.assertCellValue("d2", "electric.realpower", "1100.000")
+	ct.assertCellValue("d2", "electric.l1.current", "")
+	ct.assertCellValue("d2", "electric.l1l2.voltage", "")
+	ct.assertCellValue("d2", "electric.neutralcurrent", "")
+	ct.assertCellValue("d2", "electric.frequency", "")
+}
+
 // TestServer_DownloadDevicesHTTPHandler_meterProducedHistory checks the produced columns over history,
 // where each record's row is written from a map reused between records: a record that doesn't produce
 // must leave an empty cell rather than repeat the previous record's value.
@@ -238,6 +301,72 @@ func TestServer_DownloadDevicesHTTPHandler_meterProducedHistory(t *testing.T) {
 	for i, row := range ct.rows {
 		if row[producedIdx] != want[i] {
 			t.Errorf("row %d meter.produced: want %q, got %q", i, want[i], row[producedIdx])
+		}
+	}
+}
+
+// TestServer_DownloadDevicesHTTPHandler_electricHistory checks that a history record without per-phase values,
+// neutral current or frequency leaves those cells empty rather than repeating the previous record's values.
+func TestServer_DownloadDevicesHTTPHandler_electricHistory(t *testing.T) {
+	n := node.New("test")
+	f := func(v float32) *float32 { return &v }
+
+	model := electricpb.NewModel()
+	historyStart := time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC)
+	records := []*electricpb.ElectricDemandRecord{
+		{RecordTime: timestamppb.New(historyStart), ElectricDemand: &electricpb.ElectricDemand{
+			Current:   10,
+			Voltage:   f(230),
+			Frequency: f(50),
+			Phases:    []*electricpb.ElectricPhase{{Current: f(10), LineVoltage: f(400)}},
+		}},
+		// the meter reported totals only this time
+		{RecordTime: timestamppb.New(historyStart.Add(time.Hour)), ElectricDemand: &electricpb.ElectricDemand{Current: 12}},
+	}
+	n.Announce("d1",
+		node.HasServer(electricpb.RegisterElectricApiServer, electricpb.ElectricApiServer(electricpb.NewModelServer(model))),
+		node.HasServer(electricpb.RegisterElectricHistoryServer, electricpb.ElectricHistoryServer(&stubElectricHistory{records: records})),
+		node.HasTrait(trait.Electric),
+		node.HasMetadata(&metadatapb.Metadata{Location: &metadatapb.Metadata_Location{Floor: "01"}}),
+	)
+
+	s, rt := newDownloadedServer(t, n)
+	devicesUrl, err := s.GetDownloadDevicesUrl(context.Background(), &devicespb.GetDownloadDevicesUrlRequest{
+		History: &timepb.Period{
+			StartTime: timestamppb.New(historyStart),
+			EndTime:   timestamppb.New(historyStart.Add(3 * time.Hour)),
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := httptest.NewRecorder()
+	rt.ServeHTTP(rec, httptest.NewRequest("GET", devicesUrl.Url, nil))
+	res := rec.Result()
+	if res.StatusCode != 200 {
+		t.Fatalf("HTTP status code: expected 200, got %d", res.StatusCode)
+	}
+	ct := newCsvTester(t, res.Body)
+	if len(ct.rows) != len(records) {
+		t.Fatalf("expected %d rows, got %d", len(records), len(ct.rows))
+	}
+
+	want := map[string][]string{
+		"electric.current":      {"10.000", "12.000"},
+		"electric.voltage":      {"230.000", ""},
+		"electric.frequency":    {"50.000", ""},
+		"electric.l1.current":   {"10.000", ""},
+		"electric.l1l2.voltage": {"400.000", ""},
+	}
+	for col, wantVals := range want {
+		idx, ok := ct.headerIndex[col]
+		if !ok {
+			t.Fatalf("expected %s column, headers=%v", col, ct.headerRow)
+		}
+		for i, row := range ct.rows {
+			if row[idx] != wantVals[i] {
+				t.Errorf("row %d %s: want %q, got %q", i, col, wantVals[i], row[idx])
+			}
 		}
 	}
 }
@@ -702,6 +831,15 @@ type stubMeterHistory struct {
 
 func (s *stubMeterHistory) ListMeterReadingHistory(_ context.Context, _ *meterpb.ListMeterReadingHistoryRequest) (*meterpb.ListMeterReadingHistoryResponse, error) {
 	return &meterpb.ListMeterReadingHistoryResponse{MeterReadingRecords: s.records}, nil
+}
+
+type stubElectricHistory struct {
+	electricpb.UnimplementedElectricHistoryServer
+	records []*electricpb.ElectricDemandRecord
+}
+
+func (s *stubElectricHistory) ListElectricDemandHistory(_ context.Context, _ *electricpb.ListElectricDemandHistoryRequest) (*electricpb.ListElectricDemandHistoryResponse, error) {
+	return &electricpb.ListElectricDemandHistoryResponse{ElectricDemandRecords: s.records}, nil
 }
 
 // TestServer_DownloadDevicesHTTPHandler_mux mounts the shared download.Router
