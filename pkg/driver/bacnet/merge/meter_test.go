@@ -3,7 +3,9 @@ package merge
 import (
 	"context"
 	"errors"
+	"math"
 	"testing"
+	"time"
 
 	"go.uber.org/zap"
 	"go.uber.org/zap/zapcore"
@@ -13,6 +15,7 @@ import (
 
 	"github.com/smart-core-os/sc-bos/pkg/driver/bacnet/comm"
 	"github.com/smart-core-os/sc-bos/pkg/driver/bacnet/config"
+	"github.com/smart-core-os/sc-bos/pkg/proto/healthpb"
 	"github.com/smart-core-os/sc-bos/pkg/proto/meterpb"
 )
 
@@ -274,7 +277,7 @@ func TestApplyMeterReads(t *testing.T) {
 	}
 
 	t.Run("each response goes to its own field", func(t *testing.T) {
-		data, errs := applyMeterReads(reads, []any{float32(12.5), float32(3.25)})
+		data, errs := applyMeterReads(reads, []any{float32(12.5), float32(3.25)}, time.Now())
 		if len(errs) != 0 {
 			t.Fatalf("errs = %v", errs)
 		}
@@ -284,7 +287,7 @@ func TestApplyMeterReads(t *testing.T) {
 	})
 
 	t.Run("a failed read is reported against its own reading", func(t *testing.T) {
-		data, errs := applyMeterReads(reads, []any{float32(12.5), errors.New("no response")})
+		data, errs := applyMeterReads(reads, []any{float32(12.5), errors.New("no response")}, time.Now())
 		if len(errs) != 1 {
 			t.Fatalf("errs = %v, want one", errs)
 		}
@@ -299,9 +302,127 @@ func TestApplyMeterReads(t *testing.T) {
 
 	t.Run("production only", func(t *testing.T) {
 		m, _ := newTestMeter(t, `{"name":"meter","kind":"Meter","production":{"device":1,"object":"AnalogInput:2"}}`)
-		data, errs := applyMeterReads(m.meterReads(), []any{float32(7)})
+		data, errs := applyMeterReads(m.meterReads(), []any{float32(7)}, time.Now())
 		if len(errs) != 0 || data.Produced != 7 || data.Usage != 0 {
 			t.Errorf("reading = (usage %v, produced %v), errs %v; want (0, 7), none", data.Usage, data.Produced, errs)
+		}
+	})
+}
+
+// TestMeterTrait_storeResponses covers what a poll stores, given what the device returned.
+func TestMeterTrait_storeResponses(t *testing.T) {
+	t0 := time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC)
+	const cfg = `{"name":"meter","kind":"Meter",
+		"usage":{"device":1,"object":"AnalogInput:1","max":1e6},
+		"production":{"device":1,"object":"AnalogInput:2"}`
+
+	newMeter := func(t *testing.T, raw string) (*meterTrait, *observer.ObservedLogs, func() *healthpb.HealthCheck) {
+		t.Helper()
+		m, logs := newTestMeter(t, raw)
+		fc, getHealth := newTestFaultCheck(t)
+		m.fault = newTraitFault(fc, 0)
+		return m, logs, getHealth
+	}
+	stored := func(t *testing.T, m *meterTrait) *meterpb.MeterReading {
+		t.Helper()
+		r, err := m.model.GetMeterReading()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+
+	t.Run("a good poll is stored", func(t *testing.T) {
+		m, _, getHealth := newMeter(t, cfg+`}`)
+		if _, err := m.storeResponses([]any{float32(100), float32(5)}, t0); err != nil {
+			t.Fatalf("err = %v", err)
+		}
+		if r := stored(t, m); r.Usage != 100 || r.Produced != 5 {
+			t.Errorf("stored (usage %v, produced %v), want (100, 5)", r.Usage, r.Produced)
+		}
+		if faultCount(getHealth) != 0 {
+			t.Errorf("fault raised for a good poll")
+		}
+	})
+
+	rejected := []struct {
+		name      string
+		responses []any
+	}{
+		{"NaN", []any{float32(math.NaN()), float32(5)}},
+		{"infinite", []any{float32(math.Inf(1)), float32(5)}},
+		{"above max", []any{float32(2e6), float32(5)}},
+		{"production NaN", []any{float32(100), float32(math.NaN())}},
+	}
+	for _, tt := range rejected {
+		t.Run(tt.name+" stores nothing and is a fault", func(t *testing.T) {
+			m, logs, getHealth := newMeter(t, cfg+`}`)
+			if _, err := m.storeResponses([]any{float32(10), float32(1)}, t0); err != nil {
+				t.Fatal(err)
+			}
+			_, err := m.storeResponses(tt.responses, t0.Add(time.Minute))
+			if !errors.Is(err, comm.ErrRejected) {
+				t.Fatalf("err = %v, want ErrRejected", err)
+			}
+			if r := stored(t, m); r.Usage != 10 || r.Produced != 1 {
+				t.Errorf("stored (usage %v, produced %v), want the earlier (10, 1)", r.Usage, r.Produced)
+			}
+			if faultCount(getHealth) != 1 {
+				t.Errorf("want a fault for a rejected reading")
+			}
+			if logs.FilterMessageSnippet("dropped implausible reading").Len() != 1 {
+				t.Errorf("want the rejection logged, got %v", logs.All())
+			}
+		})
+	}
+
+	t.Run("a counter going backwards is rejected until it is a reset", func(t *testing.T) {
+		m, _, getHealth := newMeter(t, cfg+`,"counterResetAfter":"5m"}`)
+		if _, err := m.storeResponses([]any{float32(1000), float32(50)}, t0); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := m.storeResponses([]any{float32(0), float32(50)}, t0.Add(time.Minute)); !errors.Is(err, comm.ErrRejected) {
+			t.Fatalf("drop: err = %v, want ErrRejected", err)
+		}
+		if faultCount(getHealth) != 1 {
+			t.Errorf("want a fault while the counter reads backwards")
+		}
+		if _, err := m.storeResponses([]any{float32(1), float32(50)}, t0.Add(6*time.Minute)); err != nil {
+			t.Fatalf("reset: err = %v, want accepted", err)
+		}
+		if r := stored(t, m); r.Usage != 1 {
+			t.Errorf("stored usage %v, want the reset value 1", r.Usage)
+		}
+		if faultCount(getHealth) != 0 {
+			t.Errorf("fault not cleared after the reset was accepted")
+		}
+		// the new base is what later readings are checked against
+		if _, err := m.storeResponses([]any{float32(0.5), float32(50)}, t0.Add(7*time.Minute)); !errors.Is(err, comm.ErrRejected) {
+			t.Fatalf("after reset: err = %v, want ErrRejected", err)
+		}
+	})
+
+	t.Run("production going backwards is rejected", func(t *testing.T) {
+		m, _, _ := newMeter(t, cfg+`}`)
+		if _, err := m.storeResponses([]any{float32(10), float32(50)}, t0); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := m.storeResponses([]any{float32(11), float32(49)}, t0.Add(time.Minute)); !errors.Is(err, comm.ErrRejected) {
+			t.Fatalf("err = %v, want ErrRejected", err)
+		}
+	})
+
+	t.Run("a reading not stored doesn't become the counter's base", func(t *testing.T) {
+		m, _, _ := newMeter(t, cfg+`}`)
+		if _, err := m.storeResponses([]any{float32(10), float32(1)}, t0); err != nil {
+			t.Fatal(err)
+		}
+		// usage is fine but production failed, so 500 isn't stored
+		if _, err := m.storeResponses([]any{float32(500), errors.New("no response")}, t0.Add(time.Minute)); err == nil {
+			t.Fatal("want an error")
+		}
+		if _, err := m.storeResponses([]any{float32(20), float32(1)}, t0.Add(2*time.Minute)); err != nil {
+			t.Errorf("err = %v, want 20 accepted as it is above the stored 10", err)
 		}
 	})
 }

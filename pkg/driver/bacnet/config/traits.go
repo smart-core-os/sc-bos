@@ -100,6 +100,11 @@ type ValueSource struct {
 	// For example if the trait is in watts and the device is in kW then Scale should be 1000 (aka kilo).
 	// 0 (the default when omitted) means no scaling.
 	Scale float64 `json:"scale,omitempty"`
+	// Min and Max are the lowest and highest plausible values, after Scale is applied.
+	// A reading outside them is dropped as if the read had failed.
+	// Only meter and electric traits check them. Omitted means no limit.
+	Min *float64 `json:"min,omitempty"`
+	Max *float64 `json:"max,omitempty"`
 }
 
 // Lookup finds the gobacnet device, object, and property this ValueSource refers to.

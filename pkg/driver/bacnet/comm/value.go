@@ -232,6 +232,42 @@ func Float32Value(data any) (float32, error) {
 	return 0, fmt.Errorf("unsupported conversion %T -> float32 for val %v", data, data)
 }
 
+// ErrRejected marks a reading that was read but is not plausible, so it is dropped as if the read had failed.
+var ErrRejected = errors.New("reading rejected")
+
+// RejectedError is a reading dropped as implausible. It matches ErrRejected.
+type RejectedError struct {
+	Value  float64
+	Reason string
+}
+
+func (e RejectedError) Error() string {
+	return fmt.Sprintf("reading %v rejected: %s", e.Value, e.Reason)
+}
+
+func (e RejectedError) Is(target error) bool { return target == ErrRejected }
+
+// CheckedFloat32Value is Float32Value for a reading from src, rejecting with ErrRejected any value that is not a
+// finite float32 or is outside src's Min and Max.
+// data is expected to be scaled already, as ReadProperties returns it.
+func CheckedFloat32Value(src config.ValueSource, data any) (float32, error) {
+	v, err := Float32Value(data)
+	if err != nil {
+		return 0, err
+	}
+	// checked after conversion so a float64 too big for a float32 is caught as infinite
+	if math.IsNaN(float64(v)) || math.IsInf(float64(v), 0) {
+		return 0, RejectedError{Value: float64(v), Reason: "not a finite number"}
+	}
+	if src.Min != nil && float64(v) < *src.Min {
+		return 0, RejectedError{Value: float64(v), Reason: fmt.Sprintf("below min %v", *src.Min)}
+	}
+	if src.Max != nil && float64(v) > *src.Max {
+		return 0, RejectedError{Value: float64(v), Reason: fmt.Sprintf("above max %v", *src.Max)}
+	}
+	return v, nil
+}
+
 func BoolValue(data any) (bool, error) {
 	switch v := data.(type) {
 	case error:

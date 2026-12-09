@@ -38,6 +38,17 @@ type meterConfig struct {
 	// When empty the unit is read from the production object's BACnet Units property, unless production is scaled.
 	// It is not taken from Unit: import and export are the same commodity but needn't be in the same unit.
 	ProducedUnit string `json:"producedUnit,omitempty"`
+	// CounterResetAfter is how long usage or production must read below the last stored value, without falling
+	// further, before the lower value is taken as a meter reset or rollover and stored.
+	// Until then lower readings are dropped. Defaults to 15m.
+	CounterResetAfter *config.Duration `json:"counterResetAfter,omitempty"`
+}
+
+func (c meterConfig) counterResetAfter() time.Duration {
+	if c.CounterResetAfter != nil && c.CounterResetAfter.Duration > 0 {
+		return c.CounterResetAfter.Duration
+	}
+	return defaultCounterResetAfter
 }
 
 func readMeterConfig(raw []byte) (cfg meterConfig, err error) {
@@ -65,6 +76,10 @@ type meterTrait struct {
 
 	usageUnit    *readingUnit
 	producedUnit *readingUnit // nil unless production is configured
+
+	usageCounter    *counterGuard
+	producedCounter *counterGuard
+	rejects         *rejectLog
 }
 
 func newMeter(client *comm.Client, devices known.Context, fault *traitFault, config config.RawTrait, logger *zap.Logger) (*meterTrait, error) {
@@ -83,6 +98,10 @@ func newMeter(client *comm.Client, devices known.Context, fault *traitFault, con
 		model:       model,
 		ModelServer: meterpb.NewModelServer(model),
 		config:      cfg,
+
+		usageCounter:    &counterGuard{resetAfter: cfg.counterResetAfter()},
+		producedCounter: &counterGuard{resetAfter: cfg.counterResetAfter()},
+		rejects:         newRejectLog(logger),
 	}
 	t.pollTask = task.NewIntermittent(t.startPoll)
 	t.usageUnit = t.newReadingUnit("usage", "unit", cfg.Unit, cfg.Usage)
@@ -272,41 +291,65 @@ func (t *meterTrait) pollPeer(ctx context.Context) (*meterpb.MeterReading, error
 	for i, r := range reads {
 		srcs[i] = r.src
 	}
-	data, errs := applyMeterReads(reads, comm.ReadProperties(ctx, t.client, t.known, srcs...))
+	return t.storeResponses(comm.ReadProperties(ctx, t.client, t.known, srcs...), time.Now())
+}
+
+// storeResponses stores the reading made from responses, read from the device at now, which pair with
+// meterReads by index.
+// If any response failed or was rejected nothing is stored, so history records nothing for this poll.
+func (t *meterTrait) storeResponses(responses []any, now time.Time) (*meterpb.MeterReading, error) {
+	reads := t.meterReads()
+	data, errs := applyMeterReads(reads, responses, now)
+	logRejected(t.rejects, errs)
 	t.fault.update(t.config.Name, trait.Meter, errs)
 	if len(errs) > 0 {
 		return nil, multierr.Combine(errs...)
 	}
-	return t.model.UpdateMeterReading(data)
+	res, err := t.model.UpdateMeterReading(data)
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range reads {
+		r.counter.accept(r.get(data))
+	}
+	return res, nil
 }
 
 // meterRead is one configured value source and where its value goes in a MeterReading.
 type meterRead struct {
-	prop string // names the reading in errors
-	src  config.ValueSource
-	set  func(r *meterpb.MeterReading, v float32)
+	prop    string // names the reading in errors
+	src     config.ValueSource
+	set     func(r *meterpb.MeterReading, v float32)
+	get     func(r *meterpb.MeterReading) float32
+	counter *counterGuard
 }
 
 // meterReads returns the value sources to read on each poll, in the order their responses come back.
 func (t *meterTrait) meterReads() []meterRead {
 	var reads []meterRead
 	if t.config.Usage != nil {
-		reads = append(reads, meterRead{prop: "usage", src: *t.config.Usage,
-			set: func(r *meterpb.MeterReading, v float32) { r.Usage = v }})
+		reads = append(reads, meterRead{prop: "usage", src: *t.config.Usage, counter: t.usageCounter,
+			set: func(r *meterpb.MeterReading, v float32) { r.Usage = v },
+			get: (*meterpb.MeterReading).GetUsage})
 	}
 	if t.config.Production != nil {
-		reads = append(reads, meterRead{prop: "production", src: *t.config.Production,
-			set: func(r *meterpb.MeterReading, v float32) { r.Produced = v }})
+		reads = append(reads, meterRead{prop: "production", src: *t.config.Production, counter: t.producedCounter,
+			set: func(r *meterpb.MeterReading, v float32) { r.Produced = v },
+			get: (*meterpb.MeterReading).GetProduced})
 	}
 	return reads
 }
 
-// applyMeterReads builds a reading from responses, which pair with reads by index.
-func applyMeterReads(reads []meterRead, responses []any) (*meterpb.MeterReading, []error) {
+// applyMeterReads builds a reading from responses, read at now, which pair with reads by index.
+// A response that isn't a plausible reading is reported as an error matching comm.ErrRejected.
+func applyMeterReads(reads []meterRead, responses []any, now time.Time) (*meterpb.MeterReading, []error) {
 	data := &meterpb.MeterReading{}
 	var errs []error
 	for i, r := range reads {
-		v, err := comm.Float32Value(responses[i])
+		v, err := comm.CheckedFloat32Value(r.src, responses[i])
+		if err == nil {
+			err = r.counter.check(v, now)
+		}
 		if err != nil {
 			errs = append(errs, comm.ErrReadProperty{Prop: r.prop, Cause: err})
 			continue

@@ -2,11 +2,14 @@ package merge
 
 import (
 	"encoding/json"
+	"errors"
+	"math"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
 	"google.golang.org/protobuf/testing/protocmp"
 
+	"github.com/smart-core-os/sc-bos/pkg/driver/bacnet/comm"
 	"github.com/smart-core-os/sc-bos/pkg/proto/electricpb"
 )
 
@@ -148,5 +151,43 @@ func TestElectricDemand_noConfig(t *testing.T) {
 	got := readDemand(t, `{"name":"meter","kind":"Electric"}`, nil)
 	if diff := cmp.Diff(&electricpb.ElectricDemand{}, got, protocmp.Transform()); diff != "" {
 		t.Errorf("demand (-want +got):\n%s", diff)
+	}
+}
+
+func TestElectricDemand_rejectsImplausibleReadings(t *testing.T) {
+	const cfg = `{"name":"m","kind":"Electric","demand":{
+		"current":{"device":1,"object":"AnalogInput:1","min":0,"max":100},
+		"phases":[{"voltage":{"device":1,"object":"AnalogInput:2"}}]}}`
+	c, err := readElectricConfig([]byte(cfg))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	tests := []struct {
+		name      string
+		responses []any
+		wantProp  string
+	}{
+		{"current above max", []any{float32(101), float32(230)}, "current"},
+		{"current below min", []any{float32(-1), float32(230)}, "current"},
+		{"phase voltage NaN", []any{float32(10), float32(math.NaN())}, "L1 voltage"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			r := newDemandReader(c.Demand)
+			var errs []error
+			for i, v := range tt.responses {
+				if err := r.writes[i](v); err != nil {
+					errs = append(errs, err)
+				}
+			}
+			if len(errs) != 1 || !errors.Is(errs[0], comm.ErrRejected) {
+				t.Fatalf("errs = %v, want one rejection", errs)
+			}
+			var rp comm.ErrReadProperty
+			if !errors.As(errs[0], &rp) || rp.Prop != tt.wantProp {
+				t.Errorf("err = %v, want it named %q", errs[0], tt.wantProp)
+			}
+		})
 	}
 }
