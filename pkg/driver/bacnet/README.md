@@ -70,6 +70,37 @@ poll later.
   `faultAfter` stays NORMAL. That is accepted on purpose: clearing as soon as reads work again keeps a real recovery
   from lingering as a fault, and a device that intermittent still answers, so its trait values keep updating.
 
+## Meter and electric reading checks
+
+Meter and electric traits drop readings that can't be right. A dropped reading is treated as a failed read: nothing is
+stored for that poll, so history has a gap rather than a guessed value, and the trait's health check goes abnormal if it
+lasts for `health.faultAfter`. Drops are logged as `dropped implausible reading`, at most once every 10 minutes for each
+reading, with a count of the drops since the last log line.
+
+A reading is dropped when:
+
+- it is not a finite number (NaN or infinity);
+- it is below the value source's `min` or above its `max`, if set;
+- it is a Meter `usage` or `production` reading lower than the last one stored, unless it is a reset (below).
+
+```json
+{
+  "name": "mains", "kind": "smartcore.bos.Meter",
+  "usage": {"device": 10002, "object": "AnalogInput:1", "min": 0, "max": 10000000},
+  "unit": "kWh",
+  "counterResetAfter": "15m"
+}
+```
+
+- `min` and `max` can be set on any value source of a Meter or Electric trait. They apply after `scale`, and either can
+  be left out. Other traits ignore them.
+- **Counter resets and rollovers.** A meter that is reset or replaced, or whose register rolls over, reads lower than
+  before and keeps reading lower. A gateway glitch, such as a single zero, doesn't last. So once readings have stayed
+  below the last stored value for `counterResetAfter` (default `15m`), without falling further, the current reading is
+  stored as the counter's new base. Until then every lower reading is dropped. If the readings fall again during that
+  time, the wait starts over.
+- The last stored value is kept in memory only. After a restart the first reading is accepted whatever it is.
+
 ## BACnet - Destination Network Addressing
 
 One project worked on, that uses this driver had the following setup:
