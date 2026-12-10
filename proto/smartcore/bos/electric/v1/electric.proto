@@ -65,6 +65,49 @@ message ElectricDemand {
   // The reactive power of the device.
   // In volt-amps reactive.
   optional float reactive_power = 7;
+
+  // Fields 1-7 above are totals for the device. The fields below break the supply down further, for devices that
+  // measure it, such as a three-phase meter.
+
+  // Values for each phase of the supply, in phase order: phases[0] is L1, phases[1] is L2 and phases[2] is L3.
+  // Empty when the device doesn't report per-phase values.
+  // A single-phase device has at most one entry.
+  // A phase the device doesn't report is present but has no fields set, if a later phase is reported.
+  repeated ElectricPhase phases = 8;
+  // The current in the neutral conductor.
+  // In amps.
+  // Unset if the device doesn't measure it.
+  optional float neutral_current = 9;
+  // The frequency of the supply.
+  // In hertz.
+  // Unset if the device doesn't measure it.
+  optional float frequency = 10;
+}
+
+// ElectricPhase describes the demand on one phase of a supply.
+// Every field is unset if the device doesn't measure it for this phase.
+message ElectricPhase {
+  // The current in this phase.
+  // In amps.
+  optional float current = 1;
+  // The line-to-neutral voltage of this phase.
+  // In volts.
+  optional float voltage = 2;
+  // The line-to-line voltage between this phase and the next one in phase order, wrapping round to the first:
+  // on a three-phase supply phases[0] holds L1-L2, phases[1] holds L2-L3 and phases[2] holds L3-L1.
+  // In volts.
+  optional float line_voltage = 3;
+  // The real power of this phase.
+  // In watts.
+  optional float real_power = 4;
+  // The apparent power of this phase.
+  // In volt-amps.
+  optional float apparent_power = 5;
+  // The reactive power of this phase.
+  // In volt-amps reactive.
+  optional float reactive_power = 6;
+  // The power factor of this phase.
+  optional float power_factor = 7;
 }
 
 // An ElectricMode represents one possible electrical mode of operation for the device.
