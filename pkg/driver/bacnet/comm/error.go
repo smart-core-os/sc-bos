@@ -42,9 +42,19 @@ func LogPollError(logger *zap.Logger, msg string, err error) {
 	if errors.Is(err, context.Canceled) {
 		return
 	}
+	// Rejected readings are logged where they are rejected, at a limited rate; logging them here would repeat
+	// them on every poll.
+	var errs []error
+	for _, e := range multierr.Errors(err) {
+		if !errors.Is(e, ErrRejected) {
+			errs = append(errs, e)
+		}
+	}
+	if len(errs) == 0 {
+		return
+	}
 
 	logger.Warn(msg, zap.Stringer("err", stringerFunc(func() string {
-		errs := multierr.Errors(err)
 		var notFoundProps []string
 		var unnamedNotFoundProps int
 		var otherIssues []string

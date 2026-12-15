@@ -3,6 +3,7 @@ package merge
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 
 	"go.uber.org/multierr"
 	"go.uber.org/zap"
@@ -63,6 +64,7 @@ type electricTrait struct {
 	*electricpb.ModelServer
 	config   electricConfig
 	pollTask *task.Intermittent
+	rejects  *rejectLog
 }
 
 func newElectric(client *comm.Client, devices known.Context, fault *traitFault, config config.RawTrait, logger *zap.Logger) (*electricTrait, error) {
@@ -80,6 +82,7 @@ func newElectric(client *comm.Client, devices known.Context, fault *traitFault, 
 		model:       model,
 		ModelServer: electricpb.NewModelServer(model),
 		config:      cfg,
+		rejects:     newRejectLog(logger),
 	}
 	t.pollTask = task.NewIntermittent(t.startPoll)
 	return t, nil
@@ -134,6 +137,7 @@ func (t *electricTrait) pollPeer(ctx context.Context) (*electricpb.ElectricDeman
 			errs = append(errs, err)
 		}
 	}
+	logRejected(t.rejects, errs)
 	t.fault.update(t.config.Name, trait.Electric, errs)
 	if len(errs) > 0 {
 		return nil, multierr.Combine(errs...)
@@ -162,16 +166,16 @@ func newDemandReader(cfg *electricDemandConfig) *demandReader {
 
 	if c := cfg.ElectricPhaseConfig; c != nil {
 		d := r.total
-		r.read(c.Current, func(v float32) { d.Current = v })
-		r.read(c.Voltage, func(v float32) { d.Voltage = &v })
-		r.read(c.Rating, func(v float32) { d.Rating = v })
-		r.read(c.PowerFactor, func(v float32) { d.PowerFactor = &v })
-		r.read(c.RealPower, func(v float32) { d.RealPower = &v })
-		r.read(c.ApparentPower, func(v float32) { d.ApparentPower = &v })
-		r.read(c.ReactivePower, func(v float32) { d.ReactivePower = &v })
+		r.read("current", c.Current, func(v float32) { d.Current = v })
+		r.read("voltage", c.Voltage, func(v float32) { d.Voltage = &v })
+		r.read("rating", c.Rating, func(v float32) { d.Rating = v })
+		r.read("powerFactor", c.PowerFactor, func(v float32) { d.PowerFactor = &v })
+		r.read("realPower", c.RealPower, func(v float32) { d.RealPower = &v })
+		r.read("apparentPower", c.ApparentPower, func(v float32) { d.ApparentPower = &v })
+		r.read("reactivePower", c.ReactivePower, func(v float32) { d.ReactivePower = &v })
 	}
-	r.read(cfg.NeutralCurrent, func(v float32) { r.total.NeutralCurrent = &v })
-	r.read(cfg.Frequency, func(v float32) { r.total.Frequency = &v })
+	r.read("neutralCurrent", cfg.NeutralCurrent, func(v float32) { r.total.NeutralCurrent = &v })
+	r.read("frequency", cfg.Frequency, func(v float32) { r.total.Frequency = &v })
 
 	// Keep phases up to the last configured one, so each phase stays at its own index.
 	n := 0
@@ -180,29 +184,32 @@ func newDemandReader(cfg *electricDemandConfig) *demandReader {
 			n = i + 1
 		}
 	}
-	for _, c := range cfg.Phases[:n] {
+	for i, c := range cfg.Phases[:n] {
+		phase := fmt.Sprintf("L%d ", i+1)
 		p := &electricpb.ElectricPhase{}
 		r.phases = append(r.phases, p)
-		r.read(c.Current, func(v float32) { p.Current = &v })
-		r.read(c.Voltage, func(v float32) { p.Voltage = &v })
-		r.read(c.LineVoltage, func(v float32) { p.LineVoltage = &v })
-		r.read(c.PowerFactor, func(v float32) { p.PowerFactor = &v })
-		r.read(c.RealPower, func(v float32) { p.RealPower = &v })
-		r.read(c.ApparentPower, func(v float32) { p.ApparentPower = &v })
-		r.read(c.ReactivePower, func(v float32) { p.ReactivePower = &v })
+		r.read(phase+"current", c.Current, func(v float32) { p.Current = &v })
+		r.read(phase+"voltage", c.Voltage, func(v float32) { p.Voltage = &v })
+		r.read(phase+"lineVoltage", c.LineVoltage, func(v float32) { p.LineVoltage = &v })
+		r.read(phase+"powerFactor", c.PowerFactor, func(v float32) { p.PowerFactor = &v })
+		r.read(phase+"realPower", c.RealPower, func(v float32) { p.RealPower = &v })
+		r.read(phase+"apparentPower", c.ApparentPower, func(v float32) { p.ApparentPower = &v })
+		r.read(phase+"reactivePower", c.ReactivePower, func(v float32) { p.ReactivePower = &v })
 	}
 	return r
 }
 
-func (r *demandReader) read(src *config.ValueSource, set func(float32)) {
+// read plans a read of src, named prop in errors, whose value is passed to set.
+// A value that isn't a plausible reading is reported as an error matching comm.ErrRejected.
+func (r *demandReader) read(prop string, src *config.ValueSource, set func(float32)) {
 	if src == nil {
 		return
 	}
 	r.reads = append(r.reads, *src)
 	r.writes = append(r.writes, func(v any) error {
-		f, err := comm.Float32Value(v)
+		f, err := comm.CheckedFloat32Value(*src, v)
 		if err != nil {
-			return err
+			return comm.ErrReadProperty{Prop: prop, Cause: err}
 		}
 		set(f)
 		return nil
