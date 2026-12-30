@@ -140,19 +140,23 @@ func raisePointAlarm(point string, code string, summary string, value string, fc
 	fc.AddOrUpdateFault(&healthpb.HealthCheck_Error{
 		SummaryText: summary,
 		DetailsText: fmt.Sprintf("Error on point %q, value: %s", point, value),
-		Code: &healthpb.HealthCheck_Error_Code{
-			Code:   code,
-			System: SystemName,
-		},
+		Code:        pointAlarmCode(code),
 	})
 }
 
 func removePointAlarm(code string, fc *healthpb.FaultCheck) {
 	fc.RemoveFault(&healthpb.HealthCheck_Error{
-		Code: &healthpb.HealthCheck_Error_Code{
-			Code: code,
-		},
+		Code: pointAlarmCode(code),
 	})
+}
+
+// pointAlarmCode is the error code of a point alarm.
+// Raising and removing must use the same code: faults are matched by system and code.
+func pointAlarmCode(code string) *healthpb.HealthCheck_Error_Code {
+	return &healthpb.HealthCheck_Error_Code{
+		Code:   code,
+		System: SystemName,
+	}
 }
 
 // PollTaskProvider is implemented by traits that expose their background poll task,
