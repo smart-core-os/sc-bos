@@ -23,6 +23,7 @@ func Electric(model *electricpb.Model) service.Lifecycle {
 				state.ApparentPower = new(state.Current * *state.Voltage)
 				state.RealPower = new(*state.ApparentPower * *state.PowerFactor)
 				state.ReactivePower = new(*state.ApparentPower * (1 - *state.PowerFactor))
+				ElectricThreePhase(state)
 				_, _ = model.UpdateDemand(state)
 
 				select {

@@ -236,3 +236,43 @@ func TestTraitFault_Concurrent(t *testing.T) {
 		t.Errorf("want fault cleared, got %d", n)
 	}
 }
+
+// TestPointAlarm_RaiseThenRemove verifies a point alarm clears once its point
+// reads healthy again (SCB-1557: the removal used to miss the raised fault's system).
+func TestPointAlarm_RaiseThenRemove(t *testing.T) {
+	fc, get := newTestFaultCheck(t)
+
+	raisePointAlarm("Chiller_Fault", "CH1", "Chiller 1 fault", "1 (expected: 0)", fc)
+	if n := faultCount(get); n != 1 {
+		t.Fatalf("after raise: want 1 fault, got %d", n)
+	}
+	if got := get().GetNormality(); got != healthpb.HealthCheck_ABNORMAL {
+		t.Fatalf("after raise: want ABNORMAL, got %v", got)
+	}
+
+	removePointAlarm("CH1", fc)
+	if n := faultCount(get); n != 0 {
+		t.Fatalf("after remove: want 0 faults, got %d", n)
+	}
+	if got := get().GetNormality(); got != healthpb.HealthCheck_NORMAL {
+		t.Fatalf("after remove: want NORMAL, got %v", got)
+	}
+}
+
+// TestPointAlarm_RemoveLeavesOthers verifies removing one point alarm leaves
+// the other alarms on the same check.
+func TestPointAlarm_RemoveLeavesOthers(t *testing.T) {
+	fc, get := newTestFaultCheck(t)
+
+	raisePointAlarm("Chiller_1_Fault", "CH1", "Chiller 1 fault", "1 (expected: 0)", fc)
+	raisePointAlarm("Chiller_2_Fault", "CH2", "Chiller 2 fault", "1 (expected: 0)", fc)
+	removePointAlarm("CH1", fc)
+
+	faults := get().GetFaults().GetCurrentFaults()
+	if len(faults) != 1 || faults[0].GetCode().GetCode() != "CH2" {
+		t.Fatalf("want only CH2 left, got %v", faults)
+	}
+	if got := get().GetNormality(); got != healthpb.HealthCheck_ABNORMAL {
+		t.Fatalf("want ABNORMAL while CH2 is raised, got %v", got)
+	}
+}

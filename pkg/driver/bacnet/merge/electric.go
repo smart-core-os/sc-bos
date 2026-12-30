@@ -3,7 +3,6 @@ package merge
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 
 	"go.uber.org/multierr"
 	"go.uber.org/zap"
@@ -24,14 +23,24 @@ type electricConfig struct {
 }
 
 type electricDemandConfig struct {
-	*ElectricPhaseConfig                        // single phase
-	Phases               [3]ElectricPhaseConfig `json:"phases,omitempty"`
+	// Totals for the device. LineVoltage is ignored here; line-to-line voltages belong to Phases.
+	*ElectricPhaseConfig
+	// Per-phase values, L1 first. The phases' real, apparent and reactive powers are summed into the device
+	// totals when the embedded config has no source for them.
+	Phases [3]ElectricPhaseConfig `json:"phases,omitempty"`
+
+	NeutralCurrent *config.ValueSource `json:"neutralCurrent,omitempty"`
+	Frequency      *config.ValueSource `json:"frequency,omitempty"`
 }
 
 type ElectricPhaseConfig struct {
 	Current *config.ValueSource `json:"current,omitempty"`
-	Voltage *config.ValueSource `json:"voltage,omitempty"`
-	Rating  *config.ValueSource `json:"rating,omitempty"`
+	Voltage *config.ValueSource `json:"voltage,omitempty"` // line-to-neutral
+	// The voltage between this phase and the next: L1-L2 on Phases[0], L2-L3 on Phases[1], L3-L1 on Phases[2].
+	// Only read for an entry of Phases.
+	LineVoltage *config.ValueSource `json:"lineVoltage,omitempty"`
+	// Only read for the device total; ElectricPhase has no rating.
+	Rating *config.ValueSource `json:"rating,omitempty"`
 
 	PowerFactor   *config.ValueSource `json:"powerFactor,omitempty"`
 	RealPower     *config.ValueSource `json:"realPower,omitempty"`
@@ -117,116 +126,101 @@ func (t *electricTrait) startPoll(init context.Context) (stop task.StopFn, err e
 }
 
 func (t *electricTrait) pollPeer(ctx context.Context) (*electricpb.ElectricDemand, error) {
-	var toRead []config.ValueSource
-	var toWrite []func(v any) error // already scaled
-	var requestNames []string
-	dst := &electricpb.ElectricDemand{}
-	var phaseDemand [3]*electricpb.ElectricDemand
-
-	if cfg := t.config.Demand; cfg != nil {
-		// Check embedded ElectricPhaseConfig pointer before accessing its fields
-		if cfg.ElectricPhaseConfig != nil {
-			if cfg.Current != nil {
-				requestNames = append(requestNames, "current")
-				toRead = append(toRead, *cfg.Current)
-				toWrite = append(toWrite, func(v any) (err error) {
-					dst.Current, err = comm.Float32Value(v)
-					return
-				})
-			}
-			if cfg.Voltage != nil {
-				requestNames = append(requestNames, "voltage")
-				toRead = append(toRead, *cfg.Voltage)
-				toWrite = append(toWrite, func(v any) (err error) {
-					dst.Voltage, err = ptr(comm.Float32Value(v))
-					return
-				})
-			}
-			if cfg.Rating != nil {
-				toRead = append(toRead, *cfg.Rating)
-				requestNames = append(requestNames, "rating")
-				toWrite = append(toWrite, func(v any) (err error) {
-					dst.Rating, err = comm.Float32Value(v)
-					return
-				})
-			}
-		}
-
-		readPhase := func(i int, phase ElectricPhaseConfig, dst *electricpb.ElectricDemand) {
-			suffix := ""
-			if i >= 0 {
-				suffix = fmt.Sprintf("L%d", i)
-			}
-			if phase.PowerFactor != nil {
-				requestNames = append(requestNames, "powerFactor"+suffix)
-				toRead = append(toRead, *phase.PowerFactor)
-				toWrite = append(toWrite, func(v any) (err error) {
-					dst.PowerFactor, err = ptr(comm.Float32Value(v))
-					return
-				})
-			}
-			if phase.RealPower != nil {
-				requestNames = append(requestNames, "realPower"+suffix)
-				toRead = append(toRead, *phase.RealPower)
-				toWrite = append(toWrite, func(v any) (err error) {
-					dst.RealPower, err = ptr(comm.Float32Value(v))
-					return
-				})
-			}
-			if phase.ApparentPower != nil {
-				requestNames = append(requestNames, "apparentPower"+suffix)
-				toRead = append(toRead, *phase.ApparentPower)
-				toWrite = append(toWrite, func(v any) (err error) {
-					dst.ApparentPower, err = ptr(comm.Float32Value(v))
-					return
-				})
-			}
-			if phase.ReactivePower != nil {
-				requestNames = append(requestNames, "reactivePower"+suffix)
-				toRead = append(toRead, *phase.ReactivePower)
-				toWrite = append(toWrite, func(v any) (err error) {
-					dst.ReactivePower, err = ptr(comm.Float32Value(v))
-					return
-				})
-			}
-		}
-
-		if cfg.ElectricPhaseConfig != nil {
-			readPhase(-1, *cfg.ElectricPhaseConfig, dst)
-		}
-
-		for i, phase := range cfg.Phases {
-			dst := &electricpb.ElectricDemand{}
-			phaseDemand[i] = dst
-			readPhase(i, phase, dst)
-		}
-	}
+	r := newDemandReader(t.config.Demand)
 
 	var errs []error
-	for i, response := range comm.ReadPropertiesChunked(ctx, t.client, t.known, t.config.ChunkSize, toRead...) {
-		err := toWrite[i](response)
-		if err != nil {
+	for i, response := range comm.ReadPropertiesChunked(ctx, t.client, t.known, t.config.ChunkSize, r.reads...) {
+		if err := r.writes[i](response); err != nil {
 			errs = append(errs, err)
 		}
 	}
+	t.fault.update(t.config.Name, trait.Electric, errs)
+	if len(errs) > 0 {
+		return nil, multierr.Combine(errs...)
+	}
 
-	// process phased electric devices.
-	// If there isn't a dedicated power value source for the combination we add each phase to produce the total
+	return t.model.UpdateDemand(r.build())
+}
+
+func (t *electricTrait) PollTask() *task.Intermittent { return t.pollTask }
+
+// demandReader plans one poll: which values to read, and where each one goes in the demand.
+// reads and writes are parallel slices.
+type demandReader struct {
+	reads  []config.ValueSource
+	writes []func(v any) error // v is already scaled
+
+	total  *electricpb.ElectricDemand
+	phases []*electricpb.ElectricPhase
+}
+
+func newDemandReader(cfg *electricDemandConfig) *demandReader {
+	r := &demandReader{total: &electricpb.ElectricDemand{}}
+	if cfg == nil {
+		return r
+	}
+
+	if c := cfg.ElectricPhaseConfig; c != nil {
+		d := r.total
+		r.read(c.Current, func(v float32) { d.Current = v })
+		r.read(c.Voltage, func(v float32) { d.Voltage = &v })
+		r.read(c.Rating, func(v float32) { d.Rating = v })
+		r.read(c.PowerFactor, func(v float32) { d.PowerFactor = &v })
+		r.read(c.RealPower, func(v float32) { d.RealPower = &v })
+		r.read(c.ApparentPower, func(v float32) { d.ApparentPower = &v })
+		r.read(c.ReactivePower, func(v float32) { d.ReactivePower = &v })
+	}
+	r.read(cfg.NeutralCurrent, func(v float32) { r.total.NeutralCurrent = &v })
+	r.read(cfg.Frequency, func(v float32) { r.total.Frequency = &v })
+
+	// Keep phases up to the last configured one, so each phase stays at its own index.
+	n := 0
+	for i, c := range cfg.Phases {
+		if c != (ElectricPhaseConfig{}) {
+			n = i + 1
+		}
+	}
+	for _, c := range cfg.Phases[:n] {
+		p := &electricpb.ElectricPhase{}
+		r.phases = append(r.phases, p)
+		r.read(c.Current, func(v float32) { p.Current = &v })
+		r.read(c.Voltage, func(v float32) { p.Voltage = &v })
+		r.read(c.LineVoltage, func(v float32) { p.LineVoltage = &v })
+		r.read(c.PowerFactor, func(v float32) { p.PowerFactor = &v })
+		r.read(c.RealPower, func(v float32) { p.RealPower = &v })
+		r.read(c.ApparentPower, func(v float32) { p.ApparentPower = &v })
+		r.read(c.ReactivePower, func(v float32) { p.ReactivePower = &v })
+	}
+	return r
+}
+
+func (r *demandReader) read(src *config.ValueSource, set func(float32)) {
+	if src == nil {
+		return
+	}
+	r.reads = append(r.reads, *src)
+	r.writes = append(r.writes, func(v any) error {
+		f, err := comm.Float32Value(v)
+		if err != nil {
+			return err
+		}
+		set(f)
+		return nil
+	})
+}
+
+// build returns the demand once every write has been applied.
+func (r *demandReader) build() *electricpb.ElectricDemand {
+	dst := r.total
+	dst.Phases = r.phases
+
+	// Without a source for a total power, the total is the sum of the phases.
+	// Power factor isn't summed: it doesn't add up across phases.
 	var power, apparent, reactive float32
-	for _, demand := range phaseDemand {
-		if demand == nil {
-			continue
-		}
-		// note: don't do this for power factor as that is complicated!
-		if demand.RealPower != nil {
-			power += *demand.RealPower
-		}
-		if demand.ApparentPower != nil {
-			apparent += *demand.ApparentPower
-		}
-		if demand.ReactivePower != nil {
-			reactive += *demand.ReactivePower
-		}
+	for _, p := range r.phases {
+		power += p.GetRealPower()
+		apparent += p.GetApparentPower()
+		reactive += p.GetReactivePower()
 	}
 	if dst.RealPower == nil && power != 0 {
 		dst.RealPower = &power
@@ -237,12 +231,5 @@ func (t *electricTrait) pollPeer(ctx context.Context) (*electricpb.ElectricDeman
 	if dst.ReactivePower == nil && reactive != 0 {
 		dst.ReactivePower = &reactive
 	}
-	t.fault.update(t.config.Name, trait.Electric, errs)
-	if len(errs) > 0 {
-		return nil, multierr.Combine(errs...)
-	}
-
-	return t.model.UpdateDemand(dst)
+	return dst
 }
-
-func (t *electricTrait) PollTask() *task.Intermittent { return t.pollTask }

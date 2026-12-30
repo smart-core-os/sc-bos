@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"google.golang.org/protobuf/proto"
 
+	"github.com/smart-core-os/sc-bos/pkg/driver/mock/auto"
 	"github.com/smart-core-os/sc-bos/pkg/driver/mock/scale"
 	"github.com/smart-core-os/sc-bos/pkg/history/pgxstore"
 	"github.com/smart-core-os/sc-bos/pkg/proto/electricpb"
@@ -48,14 +49,16 @@ func SeedElectric(ctx context.Context, db *pgxpool.Pool, name string, profile *O
 		realPower := apparentPower * powerFactor
 		reactivePower := apparentPower * (1 - powerFactor)
 
-		payload, err := proto.Marshal(&electricpb.ElectricDemand{
+		demand := &electricpb.ElectricDemand{
 			Current:       currentVal,
 			Voltage:       &voltage,
 			PowerFactor:   &powerFactor,
 			ApparentPower: &apparentPower,
 			RealPower:     &realPower,
 			ReactivePower: &reactivePower,
-		})
+		}
+		auto.ElectricThreePhase(demand)
+		payload, err := proto.Marshal(demand)
 		if err != nil {
 			return err
 		}

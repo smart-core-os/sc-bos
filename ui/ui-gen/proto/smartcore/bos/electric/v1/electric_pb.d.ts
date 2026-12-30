@@ -38,6 +38,21 @@ export class ElectricDemand extends jspb.Message {
   hasReactivePower(): boolean;
   clearReactivePower(): ElectricDemand;
 
+  getPhasesList(): Array<ElectricPhase>;
+  setPhasesList(value: Array<ElectricPhase>): ElectricDemand;
+  clearPhasesList(): ElectricDemand;
+  addPhases(value?: ElectricPhase, index?: number): ElectricPhase;
+
+  getNeutralCurrent(): number;
+  setNeutralCurrent(value: number): ElectricDemand;
+  hasNeutralCurrent(): boolean;
+  clearNeutralCurrent(): ElectricDemand;
+
+  getFrequency(): number;
+  setFrequency(value: number): ElectricDemand;
+  hasFrequency(): boolean;
+  clearFrequency(): ElectricDemand;
+
   serializeBinary(): Uint8Array;
   toObject(includeInstance?: boolean): ElectricDemand.AsObject;
   static toObject(includeInstance: boolean, msg: ElectricDemand): ElectricDemand.AsObject;
@@ -55,6 +70,9 @@ export namespace ElectricDemand {
     realPower?: number;
     apparentPower?: number;
     reactivePower?: number;
+    phasesList: Array<ElectricPhase.AsObject>;
+    neutralCurrent?: number;
+    frequency?: number;
   };
 
   export enum VoltageCase {
@@ -80,6 +98,107 @@ export namespace ElectricDemand {
   export enum ReactivePowerCase {
     _REACTIVE_POWER_NOT_SET = 0,
     REACTIVE_POWER = 7,
+  }
+
+  export enum NeutralCurrentCase {
+    _NEUTRAL_CURRENT_NOT_SET = 0,
+    NEUTRAL_CURRENT = 9,
+  }
+
+  export enum FrequencyCase {
+    _FREQUENCY_NOT_SET = 0,
+    FREQUENCY = 10,
+  }
+}
+
+export class ElectricPhase extends jspb.Message {
+  getCurrent(): number;
+  setCurrent(value: number): ElectricPhase;
+  hasCurrent(): boolean;
+  clearCurrent(): ElectricPhase;
+
+  getVoltage(): number;
+  setVoltage(value: number): ElectricPhase;
+  hasVoltage(): boolean;
+  clearVoltage(): ElectricPhase;
+
+  getLineVoltage(): number;
+  setLineVoltage(value: number): ElectricPhase;
+  hasLineVoltage(): boolean;
+  clearLineVoltage(): ElectricPhase;
+
+  getRealPower(): number;
+  setRealPower(value: number): ElectricPhase;
+  hasRealPower(): boolean;
+  clearRealPower(): ElectricPhase;
+
+  getApparentPower(): number;
+  setApparentPower(value: number): ElectricPhase;
+  hasApparentPower(): boolean;
+  clearApparentPower(): ElectricPhase;
+
+  getReactivePower(): number;
+  setReactivePower(value: number): ElectricPhase;
+  hasReactivePower(): boolean;
+  clearReactivePower(): ElectricPhase;
+
+  getPowerFactor(): number;
+  setPowerFactor(value: number): ElectricPhase;
+  hasPowerFactor(): boolean;
+  clearPowerFactor(): ElectricPhase;
+
+  serializeBinary(): Uint8Array;
+  toObject(includeInstance?: boolean): ElectricPhase.AsObject;
+  static toObject(includeInstance: boolean, msg: ElectricPhase): ElectricPhase.AsObject;
+  static serializeBinaryToWriter(message: ElectricPhase, writer: jspb.BinaryWriter): void;
+  static deserializeBinary(bytes: Uint8Array): ElectricPhase;
+  static deserializeBinaryFromReader(message: ElectricPhase, reader: jspb.BinaryReader): ElectricPhase;
+}
+
+export namespace ElectricPhase {
+  export type AsObject = {
+    current?: number;
+    voltage?: number;
+    lineVoltage?: number;
+    realPower?: number;
+    apparentPower?: number;
+    reactivePower?: number;
+    powerFactor?: number;
+  };
+
+  export enum CurrentCase {
+    _CURRENT_NOT_SET = 0,
+    CURRENT = 1,
+  }
+
+  export enum VoltageCase {
+    _VOLTAGE_NOT_SET = 0,
+    VOLTAGE = 2,
+  }
+
+  export enum LineVoltageCase {
+    _LINE_VOLTAGE_NOT_SET = 0,
+    LINE_VOLTAGE = 3,
+  }
+
+  export enum RealPowerCase {
+    _REAL_POWER_NOT_SET = 0,
+    REAL_POWER = 4,
+  }
+
+  export enum ApparentPowerCase {
+    _APPARENT_POWER_NOT_SET = 0,
+    APPARENT_POWER = 5,
+  }
+
+  export enum ReactivePowerCase {
+    _REACTIVE_POWER_NOT_SET = 0,
+    REACTIVE_POWER = 6,
+  }
+
+  export enum PowerFactorCase {
+    _POWER_FACTOR_NOT_SET = 0,
+    POWER_FACTOR = 7,
   }
 }
 
